@@ -49,18 +49,18 @@ float DataProcessor::calculateGrowingConditionsScore(const sensor_data_t& data) 
 }
 
 bool DataProcessor::processData(const sensor_data_t& data) {
-    Serial.println("🔄 Processing received sensor data...");
+    Serial.println("Processing received sensor data...");
     
     // Validate all sensor values
     if (!validateData(data)) {
-        Serial.println("❌ Data validation failed");
+        Serial.println("ERROR: Data validation failed");
         return false;
     }
     
     // Calculate growing conditions score
     growingConditionsScore = calculateGrowingConditionsScore(data);
     
-    Serial.printf("📈 Growing Conditions Score: %.0f/100\n", growingConditionsScore);
+    Serial.printf("Growing Conditions Score: %.0f/100\n", growingConditionsScore);
     
     return true;
 }
@@ -70,49 +70,49 @@ bool DataProcessor::validateData(const sensor_data_t& data) const {
     
     // AHT21 Temperature validation
     if (data.aht21_valid && !validateTemperature(data.aht21_temperature)) {
-        Serial.println("⚠️  AHT21 Temperature reading seems invalid");
+        Serial.println("WARNING: AHT21 Temperature reading seems invalid");
         allValid = false;
     }
     
     // AHT21 Humidity validation
     if (data.aht21_valid && !validateHumidity(data.aht21_humidity)) {
-        Serial.println("⚠️  AHT21 Humidity reading seems invalid");
+        Serial.println("WARNING: AHT21 Humidity reading seems invalid");
         allValid = false;
     }
     
     // DHT22 Temperature validation
     if (data.dht22_valid && !validateTemperature(data.dht22_temperature)) {
-        Serial.println("⚠️  DHT22 Temperature reading seems invalid");
+        Serial.println("WARNING: DHT22 Temperature reading seems invalid");
         allValid = false;
     }
     
     // DHT22 Humidity validation
     if (data.dht22_valid && !validateHumidity(data.dht22_humidity)) {
-        Serial.println("⚠️  DHT22 Humidity reading seems invalid");
+        Serial.println("WARNING: DHT22 Humidity reading seems invalid");
         allValid = false;
     }
     
     // Soil moisture validation
     if (!validateSoilMoisture(data.soil_moisture)) {
-        Serial.println("⚠️  Soil moisture reading seems invalid");
+        Serial.println("WARNING: Soil moisture reading seems invalid");
         allValid = false;
     }
     
     // LDR light validation
     if (!validateLDRLight(data.ldr_light_percentage)) {
-        Serial.println("⚠️  LDR light percentage seems invalid");
+        Serial.println("WARNING: LDR light percentage seems invalid");
         allValid = false;
     }
     
     // LDR raw value validation
     if (!validateLDRRaw(data.ldr_raw_value)) {
-        Serial.println("⚠️  LDR raw value seems invalid (should be 0-4095)");
+        Serial.println("WARNING: LDR raw value seems invalid (should be 0-4095)");
         allValid = false;
     }
     
     // LDR digital value validation
     if (!validateLDRDigital(data.ldr_digital_value)) {
-        Serial.println("⚠️  LDR digital value seems invalid");
+        Serial.println("WARNING: LDR digital value seems invalid");
         allValid = false;
     }
     
@@ -140,41 +140,41 @@ String DataProcessor::getValidationReport(const sensor_data_t& data) const {
     
     // AHT21 Sensor Data
     report += "AHT21 Temperature: " + String(data.aht21_temperature, 1) + "°C ";
-    report += (data.aht21_valid && validateTemperature(data.aht21_temperature)) ? "✓" : "❌";
+    report += (data.aht21_valid && validateTemperature(data.aht21_temperature)) ? "OK" : "ERROR";
     report += (data.aht21_valid && isTemperatureOptimal(data.aht21_temperature)) ? " (Optimal)" : " (Suboptimal)";
     report += "\n";
     
     report += "AHT21 Humidity: " + String(data.aht21_humidity, 1) + "% ";
-    report += (data.aht21_valid && validateHumidity(data.aht21_humidity)) ? "✓" : "❌";
+    report += (data.aht21_valid && validateHumidity(data.aht21_humidity)) ? "OK" : "ERROR";
     report += (data.aht21_valid && isHumidityOptimal(data.aht21_humidity)) ? " (Optimal)" : " (Suboptimal)";
     report += "\n";
     
     // DHT22 Sensor Data
     report += "DHT22 Temperature: " + String(data.dht22_temperature, 1) + "°C ";
-    report += (data.dht22_valid && validateTemperature(data.dht22_temperature)) ? "✓" : "❌";
+    report += (data.dht22_valid && validateTemperature(data.dht22_temperature)) ? "OK" : "ERROR";
     report += (data.dht22_valid && isTemperatureOptimal(data.dht22_temperature)) ? " (Optimal)" : " (Suboptimal)";
     report += "\n";
     
     report += "DHT22 Humidity: " + String(data.dht22_humidity, 1) + "% ";
-    report += (data.dht22_valid && validateHumidity(data.dht22_humidity)) ? "✓" : "❌";
+    report += (data.dht22_valid && validateHumidity(data.dht22_humidity)) ? "OK" : "ERROR";
     report += (data.dht22_valid && isHumidityOptimal(data.dht22_humidity)) ? " (Optimal)" : " (Suboptimal)";
     report += "\n";
     
     report += "Soil Moisture: " + String(data.soil_moisture, 1) + "% ";
-    report += validateSoilMoisture(data.soil_moisture) ? "✓" : "❌";
+    report += validateSoilMoisture(data.soil_moisture) ? "OK" : "ERROR";
     report += isSoilMoistureOptimal(data.soil_moisture) ? " (Optimal)" : " (Suboptimal)";
     report += "\n";
     
     report += "LDR Light: " + String(data.ldr_light_percentage, 1) + "% ";
-    report += validateLDRLight(data.ldr_light_percentage) ? "✓" : "❌";
+    report += validateLDRLight(data.ldr_light_percentage) ? "OK" : "ERROR";
     report += "\n";
     
     report += "LDR Raw: " + String(data.ldr_raw_value) + " ";
-    report += validateLDRRaw(data.ldr_raw_value) ? "✓" : "❌";
+    report += validateLDRRaw(data.ldr_raw_value) ? "OK" : "ERROR";
     report += "\n";
     
     report += "LDR Digital: " + String(data.ldr_digital_value) + " ";
-    report += validateLDRDigital(data.ldr_digital_value) ? "✓" : "❌";
+    report += validateLDRDigital(data.ldr_digital_value) ? "OK" : "ERROR";
     report += "\n";
     
     report += "Growing Conditions Score: " + String(calculateGrowingConditionsScore(data), 0) + "/100\n";

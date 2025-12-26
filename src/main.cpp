@@ -12,7 +12,7 @@ static unsigned long lastReceiveTime = 0;
 void onDataReceived(const uint8_t * mac, const uint8_t *incomingData, int len) {
     // Check data size
     if (len != sizeof(sensor_data_t)) {
-        Serial.printf("❌ Invalid data size: expected %d, got %d\n", 
+        Serial.printf("ERROR: Invalid data size: expected %d, got %d\n", 
                      sizeof(sensor_data_t), len);
         return;
     }
@@ -23,24 +23,24 @@ void onDataReceived(const uint8_t * mac, const uint8_t *incomingData, int len) {
     lastReceiveTime = millis();
     
     // Print received sensor data
-    Serial.println("📊 Sensor Data Received:");
+    Serial.println("Sensor Data Received:");
     
     // AHT21 Sensor Data
-    Serial.println("🌡️  AHT21 Sensor:");
+    Serial.println("AHT21 Sensor:");
     Serial.printf("  Temperature: %.1f°C %s\n", receivedData.aht21_temperature, 
-                  receivedData.aht21_valid ? "✅" : "❌");
+                  receivedData.aht21_valid ? "OK" : "ERROR");
     Serial.printf("  Humidity: %.1f%% %s\n", receivedData.aht21_humidity,
-                  receivedData.aht21_valid ? "✅" : "❌");
+                  receivedData.aht21_valid ? "OK" : "ERROR");
     
     // DHT22 Sensor Data
-    Serial.println("🌡️  DHT22 Sensor:");
+    Serial.println("DHT22 Sensor:");
     Serial.printf("  Temperature: %.1f°C %s\n", receivedData.dht22_temperature,
-                  receivedData.dht22_valid ? "✅" : "❌");
+                  receivedData.dht22_valid ? "OK" : "ERROR");
     Serial.printf("  Humidity: %.1f%% %s\n", receivedData.dht22_humidity,
-                  receivedData.dht22_valid ? "✅" : "❌");
+                  receivedData.dht22_valid ? "OK" : "ERROR");
     
     // Other Sensors
-    Serial.println("📊 Other Sensors:");
+    Serial.println("Other Sensors:");
     Serial.printf("  Soil Moisture: %.1f%%\n", receivedData.soil_moisture);
     Serial.printf("  DS18B20 Temp: %.1f°C\n", receivedData.ds18b20_temp);
     Serial.printf("  ENS160 TVOC: %d\n", receivedData.ens_tvoc);
@@ -58,7 +58,7 @@ void onDataReceived(const uint8_t * mac, const uint8_t *incomingData, int len) {
 void setup() {
     // Initialize Serial
     Serial.begin(115200);
-    Serial.println("🚀 Minimal ESP-NOW Sensor Receiver");
+    Serial.println("Minimal ESP-NOW Sensor Receiver");
     Serial.println("=====================================");
     
     // Set WiFi mode for ESP-NOW
@@ -69,20 +69,20 @@ void setup() {
     
     // Initialize ESP-NOW
     if (esp_now_init() != ESP_OK) {
-        Serial.println("❌ Error initializing ESP-NOW");
+        Serial.println("ERROR: Error initializing ESP-NOW");
         return;
     }
     
-    Serial.println("✅ ESP-NOW initialized");
+    Serial.println("ESP-NOW initialized");
     
     // Register receive callback
     esp_now_register_recv_cb(onDataReceived);
     
     // Print receiver info
-    Serial.print("📡 Receiver MAC: ");
+    Serial.print("Receiver MAC: ");
     Serial.println(WiFi.macAddress());
-    Serial.printf("📏 Expected data size: %d bytes\n", sizeof(sensor_data_t));
-    Serial.println("⏳ Waiting for sensor data...");
+    Serial.printf("Expected data size: %d bytes\n", sizeof(sensor_data_t));
+    Serial.println("Waiting for sensor data...");
 }
 
 void loop() {

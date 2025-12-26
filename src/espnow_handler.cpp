@@ -19,16 +19,16 @@ void ESPNowHandler::onDataReceived(const uint8_t* mac, const uint8_t* incomingDa
             *g_dataReceived = true;
             *g_lastDataTime = millis();
             
-            Serial.println("✅ Sensor data successfully received!");
+            Serial.println("Sensor data successfully received!");
             Serial.printf("  Timestamp: %lu\n", g_receivedData->timestamp);
             Serial.printf("  AHT21 Temperature: %.1f°C %s\n", g_receivedData->aht21_temperature, 
-                          g_receivedData->aht21_valid ? "✓" : "❌");
+                          g_receivedData->aht21_valid ? "OK" : "ERROR");
             Serial.printf("  AHT21 Humidity: %.1f%% %s\n", g_receivedData->aht21_humidity,
-                          g_receivedData->aht21_valid ? "✓" : "❌");
+                          g_receivedData->aht21_valid ? "OK" : "ERROR");
             Serial.printf("  DHT22 Temperature: %.1f°C %s\n", g_receivedData->dht22_temperature,
-                          g_receivedData->dht22_valid ? "✓" : "❌");
+                          g_receivedData->dht22_valid ? "OK" : "ERROR");
             Serial.printf("  DHT22 Humidity: %.1f%% %s\n", g_receivedData->dht22_humidity,
-                          g_receivedData->dht22_valid ? "✓" : "❌");
+                          g_receivedData->dht22_valid ? "OK" : "ERROR");
             Serial.printf("  Soil Moisture: %.1f%%\n", g_receivedData->soil_moisture);
             Serial.printf("  DS18B20 Temp: %.1f°C\n", g_receivedData->ds18b20_temp);
             Serial.printf("  ENS160 TVOC: %d\n", g_receivedData->ens_tvoc);
@@ -40,14 +40,14 @@ void ESPNowHandler::onDataReceived(const uint8_t* mac, const uint8_t* incomingDa
             Serial.printf("  Status: %s\n", g_receivedData->status);
             Serial.println("----------------------------------------");
         } else {
-            Serial.printf("❌ Invalid data length: expected %d, got %d\n", 
+            Serial.printf("ERROR: Invalid data length: expected %d, got %d\n", 
                          sizeof(sensor_data_t), len);
         }
     }
 }
 
 bool ESPNowHandler::initialize() {
-    Serial.println("🔄 Initializing ESP-NOW...");
+    Serial.println("Initializing ESP-NOW...");
     
     // Initialize WiFi in station mode for ESP-NOW
     WiFi.mode(WIFI_STA);
@@ -59,7 +59,7 @@ bool ESPNowHandler::initialize() {
     // Initialize ESP-NOW
     esp_err_t initResult = esp_now_init();
     if (initResult != ESP_OK) {
-        Serial.printf("❌ Error initializing ESP-NOW (Error: %d)\n", initResult);
+        Serial.printf("ERROR: Error initializing ESP-NOW (Error: %d)\n", initResult);
         Serial.println("   Possible causes:");
         Serial.println("   - WiFi interference");
         Serial.println("   - Insufficient memory");
@@ -68,28 +68,28 @@ bool ESPNowHandler::initialize() {
         return false;
     }
     
-    Serial.println("✅ ESP-NOW initialized successfully");
+    Serial.println("ESP-NOW initialized successfully");
     
     // Register receive callback
     esp_err_t cbResult = esp_now_register_recv_cb(ESPNowHandler::onDataReceived);
     if (cbResult != ESP_OK) {
-        Serial.printf("❌ Error registering receive callback (Error: %d)\n", cbResult);
+        Serial.printf("ERROR: Error registering receive callback (Error: %d)\n", cbResult);
         isInitialized = false;
         return false;
     }
     
-    Serial.println("✅ Receive callback registered");
+    Serial.println("Receive callback registered");
     
     // Get MAC address of this device
     macAddress = WiFi.macAddress();
-    Serial.printf("✅ ESP32 MAC Address: %s\n", macAddress.c_str());
+    Serial.printf("ESP32 MAC Address: %s\n", macAddress.c_str());
     
     // Add a longer delay to ensure ESP-NOW is fully ready
-    Serial.println("⏳ Waiting for ESP-NOW to stabilize...");
+    Serial.println("Waiting for ESP-NOW to stabilize...");
     delay(2000);
     
     isInitialized = true;
-    Serial.println("✅ ESP-NOW initialization complete");
+    Serial.println("ESP-NOW initialization complete");
     return true;
 }
 
@@ -107,13 +107,13 @@ size_t ESPNowHandler::getExpectedDataSize() const {
 
 bool ESPNowHandler::verifyInterface() {
     if (!isInitialized) {
-        Serial.println("❌ ESP-NOW not initialized");
+        Serial.println("ERROR: ESP-NOW not initialized");
         return false;
     }
     
     // Check WiFi mode
     if (WiFi.getMode() != WIFI_STA) {
-        Serial.printf("❌ WiFi mode incorrect: %d (expected %d)\n", WiFi.getMode(), WIFI_STA);
+        Serial.printf("ERROR: WiFi mode incorrect: %d (expected %d)\n", WiFi.getMode(), WIFI_STA);
         return false;
     }
     
@@ -121,11 +121,11 @@ bool ESPNowHandler::verifyInterface() {
     esp_now_peer_num_t peerNum;
     esp_err_t result = esp_now_get_peer_num(&peerNum);
     if (result != ESP_OK) {
-        Serial.printf("❌ Cannot get peer count (Error: %d)\n", result);
+        Serial.printf("ERROR: Cannot get peer count (Error: %d)\n", result);
         return false;
     }
     
-    Serial.println("✅ ESP-NOW interface verified");
+    Serial.println("ESP-NOW interface verified");
     return true;
 }
 
@@ -157,7 +157,7 @@ void ESPNowHandler::setCallbackData(sensor_data_t* data, bool* received, unsigne
 
 bool ESPNowHandler::addPeer(const uint8_t* peerMac) {
     if (!isInitialized) {
-        Serial.println("❌ Cannot add peer: ESP-NOW not initialized");
+        Serial.println("ERROR: Cannot add peer: ESP-NOW not initialized");
         return false;
     }
     
@@ -171,9 +171,9 @@ bool ESPNowHandler::addPeer(const uint8_t* peerMac) {
     peerInfo.encrypt = false;  // No encryption for sensor data
     
     if (esp_now_is_peer_exist(peerMac)) {
-        Serial.println("⚠️ Peer already exists, removing first...");
+        Serial.println("WARNING: Peer already exists, removing first...");
         if (esp_now_del_peer(peerMac) != ESP_OK) {
-            Serial.println("❌ Failed to remove existing peer");
+            Serial.println("ERROR: Failed to remove existing peer");
             return false;
         }
         delay(50);  // Small delay after removal
@@ -182,13 +182,13 @@ bool ESPNowHandler::addPeer(const uint8_t* peerMac) {
     // Add the peer with retry logic
     esp_err_t result = esp_now_add_peer(&peerInfo);
     if (result != ESP_OK) {
-        Serial.printf("❌ Failed to add peer (Error: %d)\n", result);
+        Serial.printf("ERROR: Failed to add peer (Error: %d)\n", result);
         Serial.println("   This might be due to ESP-NOW not being fully ready");
         Serial.println("   Try running 'addpeer' command again in a moment");
         return false;
     }
     
-    Serial.print("✅ Peer added successfully: ");
+    Serial.print("Peer added successfully: ");
     for (int i = 0; i < 6; i++) {
         Serial.printf("%02X", peerMac[i]);
         if (i < 5) Serial.print(":");
@@ -200,16 +200,16 @@ bool ESPNowHandler::addPeer(const uint8_t* peerMac) {
 
 bool ESPNowHandler::removePeer(const uint8_t* peerMac) {
     if (!isInitialized) {
-        Serial.println("❌ Cannot remove peer: ESP-NOW not initialized");
+        Serial.println("ERROR: Cannot remove peer: ESP-NOW not initialized");
         return false;
     }
     
     if (esp_now_del_peer(peerMac) != ESP_OK) {
-        Serial.println("❌ Failed to remove peer");
+        Serial.println("ERROR: Failed to remove peer");
         return false;
     }
     
-    Serial.print("✅ Peer removed successfully: ");
+    Serial.print("Peer removed successfully: ");
     for (int i = 0; i < 6; i++) {
         Serial.printf("%02X", peerMac[i]);
         if (i < 5) Serial.print(":");
@@ -222,23 +222,23 @@ bool ESPNowHandler::removePeer(const uint8_t* peerMac) {
 bool ESPNowHandler::addSenderPeer() {
     // Note: This function is kept for compatibility but peer addition
     // should be done manually via serial commands to avoid macro issues
-    Serial.println("ℹ️ Use 'addpeer' command via serial to add sender peer manually");
+    Serial.println("INFO: Use 'addpeer' command via serial to add sender peer manually");
     return false;
 }
 
 void ESPNowHandler::listPeers() {
     if (!isInitialized) {
-        Serial.println("❌ Cannot list peers: ESP-NOW not initialized");
+        Serial.println("ERROR: Cannot list peers: ESP-NOW not initialized");
         return;
     }
     
-    Serial.println("\n📋 ESP-NOW Peer List:");
+    Serial.println("\nESP-NOW Peer List:");
     Serial.println("========================");
     
     // Get the number of peers
     esp_now_peer_num_t peerNum;
     if (esp_now_get_peer_num(&peerNum) != ESP_OK) {
-        Serial.println("❌ Failed to get peer number");
+        Serial.println("ERROR: Failed to get peer number");
         return;
     }
     
