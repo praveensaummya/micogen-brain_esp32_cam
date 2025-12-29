@@ -9,13 +9,19 @@
 
 /**
  * @brief ESP-NOW communication handler for ESP32 receiver
- * @details Manages ESP-NOW initialization, data reception, and callback handling
+ * @details Manages ESP-NOW initialization and data reception
  */
 class ESPNowHandler {
 private:
     String macAddress;
     bool isInitialized;
     
+    // Current received data for callback
+    static sensor_data_t* g_receivedData;
+    static bool* g_dataReceived;
+    static unsigned long* g_lastDataTime;
+    
+    // Static callback function (must be static for ESP-NOW)
     static void onDataReceived(const uint8_t* mac, const uint8_t* incomingData, int len);
     
 public:
@@ -89,6 +95,8 @@ public:
      * @brief List all configured ESP-NOW peers
      */
     void listPeers();
+    
+
 };
 
 #endif

@@ -2,94 +2,65 @@
 #include <WiFi.h>
 #include <esp_now.h>
 #include "sensor_data.h"
+#include "sd_card.h"
+#include "espnow_handler.h"
+#include "config.h"
 
 // Global variables
 static sensor_data_t receivedData;
 static bool dataReceived = false;
 static unsigned long lastReceiveTime = 0;
-
-// Callback function for receiving ESP-NOW data
-void onDataReceived(const uint8_t * mac, const uint8_t *incomingData, int len) {
-    // Check data size
-    if (len != sizeof(sensor_data_t)) {
-        Serial.printf("ERROR: Invalid data size: expected %d, got %d\n", 
-                     sizeof(sensor_data_t), len);
-        return;
-    }
-    
-    // Copy received data
-    memcpy(&receivedData, incomingData, sizeof(receivedData));
-    dataReceived = true;
-    lastReceiveTime = millis();
-    
-    // Print received sensor data
-    Serial.println("Sensor Data Received:");
-    
-    // AHT21 Sensor Data
-    Serial.println("AHT21 Sensor:");
-    Serial.printf("  Temperature: %.1f°C %s\n", receivedData.aht21_temperature, 
-                  receivedData.aht21_valid ? "OK" : "ERROR");
-    Serial.printf("  Humidity: %.1f%% %s\n", receivedData.aht21_humidity,
-                  receivedData.aht21_valid ? "OK" : "ERROR");
-    
-    // DHT22 Sensor Data
-    Serial.println("DHT22 Sensor:");
-    Serial.printf("  Temperature: %.1f°C %s\n", receivedData.dht22_temperature,
-                  receivedData.dht22_valid ? "OK" : "ERROR");
-    Serial.printf("  Humidity: %.1f%% %s\n", receivedData.dht22_humidity,
-                  receivedData.dht22_valid ? "OK" : "ERROR");
-    
-    // Other Sensors
-    Serial.println("Other Sensors:");
-    Serial.printf("  Soil Moisture: %.1f%%\n", receivedData.soil_moisture);
-    Serial.printf("  DS18B20 Temp: %.1f°C\n", receivedData.ds18b20_temp);
-    Serial.printf("  ENS160 TVOC: %d\n", receivedData.ens_tvoc);
-    Serial.printf("  ENS160 eCO2: %d\n", receivedData.ens_eco2);
-    Serial.printf("  ENS160 AQI: %d\n", receivedData.ens_aqi);
-    Serial.printf("  LDR Light: %.1f%% (Raw: %d, Digital: %d)\n", 
-                  receivedData.ldr_light_percentage, 
-                  receivedData.ldr_raw_value, 
-                  receivedData.ldr_digital_value);
-    Serial.printf("  Status: %s\n", receivedData.status);
-    Serial.printf("  Timestamp: %lu\n", receivedData.timestamp);
-    Serial.println("----------------------------------------");
-}
+static ESPNowHandler espNowHandler;
 
 void setup() {
     // Initialize Serial
     Serial.begin(115200);
-    Serial.println("Minimal ESP-NOW Sensor Receiver");
-    Serial.println("=====================================");
     
-    // Set WiFi mode for ESP-NOW
-    WiFi.mode(WIFI_STA);
+    // Initialize SD card first (without WiFi)
+    initMicroSDCard();
     
-    // Small delay to ensure WiFi interface is properly initialized
-    delay(100);
-    
-    // Initialize ESP-NOW
-    if (esp_now_init() != ESP_OK) {
-        Serial.println("ERROR: Error initializing ESP-NOW");
+    // Initialize ESP-NOW using the proper handler
+    if (!espNowHandler.initialize()) {
+        Serial.println("ESP-NOW init failed");
         return;
     }
     
-    Serial.println("ESP-NOW initialized");
+
     
-    // Register receive callback
-    esp_now_register_recv_cb(onDataReceived);
+    // Set callback data for ESP-NOW handler
+    espNowHandler.setCallbackData(&receivedData, &dataReceived, &lastReceiveTime);
     
-    // Print receiver info
-    Serial.print("Receiver MAC: ");
-    Serial.println(WiFi.macAddress());
-    Serial.printf("Expected data size: %d bytes\n", sizeof(sensor_data_t));
-    Serial.println("Waiting for sensor data...");
+    // Add the sender as a peer
+    const uint8_t* senderMac = getSenderMacAddress();
+    if (espNowHandler.addPeer(senderMac)) {
+        Serial.println("Peer added successfully");
+    } else {
+        Serial.println("Peer add failed");
+    }
+    
+    Serial.println("System ready - ESP-NOW Receiver");
 }
 
 void loop() {
-    // Check if we received data
+    // Check if we received new data
     if (dataReceived) {
-        dataReceived = false;  // Reset flag
-        // Data was already printed in callback
+        // Reset the data received flag
+        dataReceived = false;
+    }
+    
+    // Periodic system status check (every 30 seconds)
+    static unsigned long lastStatusCheck = 0;
+    if (millis() - lastStatusCheck > 30000) {
+        lastStatusCheck = millis();
+        
+        Serial.println("=== System Status ===");
+        Serial.println(espNowHandler.getStatusString());
+        Serial.println(getSTAStatus());
+        
+        // Check for data timeout
+        if (millis() - lastReceiveTime > DATA_TIMEOUT_MS) {
+            Serial.println("WARNING: No data received for over 1 minute");
+        }
     }
     
     // Small delay to prevent excessive CPU usage
