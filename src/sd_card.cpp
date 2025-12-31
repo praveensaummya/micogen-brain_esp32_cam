@@ -16,16 +16,8 @@
 #define FILE_DURATION_MS 300000        // 5 minutes = 300,000 ms
 #define MAX_BUFFER_SIZE 60             // Maximum readings in buffer (5 min / 5 sec = 60)
 
-// Data buffer structure
-typedef struct {
-    sensor_data_t data[MAX_BUFFER_SIZE];
-    int count;
-    unsigned long startTime;
-    String currentFileName;
-} data_buffer_t;
-
 // Global variables
-static data_buffer_t dataBuffer;
+static String currentFileName;
 static bool isWiFiConnected = false;
 static unsigned long lastCollectionTime = 0;
 static unsigned long fileStartTime = 0;
@@ -54,14 +46,13 @@ void initMicroSDCard() {
         return;
     }
     
-    // Initialize data buffer
-    dataBuffer.count = 0;
-    dataBuffer.startTime = 0;
-    dataBuffer.currentFileName = "";
+    // Initialize file variables
+    currentFileName = "";
     
     // Create initial file with system time
     String initialFileName = generateFileName(millis());
     if (createDataFile(initialFileName)) {
+        currentFileName = initialFileName;
         fileStartTime = millis();
     }
 }
@@ -190,26 +181,7 @@ void formatSensorData(const sensor_data_t& data, String& csvLine) {
               String(data.status);
 }
 
-void flushBufferToSD() {
-    if (dataBuffer.count == 0) return;
-    
-    File file = SD_MMC.open(dataBuffer.currentFileName, FILE_APPEND);
-    if (!file) {
-        return;
-    }
-    
-    for (int i = 0; i < dataBuffer.count; i++) {
-        String csvLine;
-        formatSensorData(dataBuffer.data[i], csvLine);
-        file.println(csvLine);
-    }
-    
-    file.flush();
-    file.close();
-    
-    // Reset buffer
-    dataBuffer.count = 0;
-}
+// Function removed - no longer needed with direct write approach
 
 void saveDataToSD(sensor_data_t receivedData) {
     unsigned long currentTime = millis();
@@ -222,38 +194,33 @@ void saveDataToSD(sensor_data_t receivedData) {
     lastCollectionTime = currentTime;
     
     // Check if we need to start a new file (5 minutes passed)
-    if (dataBuffer.count == 0) {
+    if (currentFileName.isEmpty()) {
+        // First time - create initial file
         fileStartTime = currentTime;
-        dataBuffer.currentFileName = generateFileName(currentTime);
-        createDataFile(dataBuffer.currentFileName);
+        currentFileName = generateFileName(currentTime);
+        createDataFile(currentFileName);
     } else if (currentTime - fileStartTime >= FILE_DURATION_MS) {
         // Time to create a new file
-        flushBufferToSD();
         fileStartTime = currentTime;
-        dataBuffer.currentFileName = generateFileName(currentTime);
-        createDataFile(dataBuffer.currentFileName);
+        currentFileName = generateFileName(currentTime);
+        createDataFile(currentFileName);
     }
     
-    // Add data to buffer
-    if (dataBuffer.count < MAX_BUFFER_SIZE) {
-        dataBuffer.data[dataBuffer.count] = receivedData;
-        dataBuffer.count++;
-        
-        // If buffer is full, flush to SD immediately
-        if (dataBuffer.count >= MAX_BUFFER_SIZE) {
-            flushBufferToSD();
+    // Write data directly to the current file (no buffering - protection against power loss)
+    if (!currentFileName.isEmpty()) {
+        File file = SD_MMC.open(currentFileName, FILE_APPEND);
+        if (file) {
+            String csvLine;
+            formatSensorData(receivedData, csvLine);
+            file.println(csvLine);
+            file.flush();  // Ensure data is written immediately
+            file.close();
         }
-    } else {
-        // Buffer overflow, flush immediately
-        flushBufferToSD();
-        // Add current data to new buffer
-        dataBuffer.data[0] = receivedData;
-        dataBuffer.count = 1;
     }
     
     // Periodic status update (reduced frequency)
     static unsigned long lastStatusTime = 0;
-    if (currentTime - lastStatusTime > 60000) { // Every 60 seconds (reduced from 30)
+    if (currentTime - lastStatusTime > 60000) { // Every 60 seconds
         if (isWiFiConnected) {
             // WiFi connected status
         }
@@ -263,13 +230,12 @@ void saveDataToSD(sensor_data_t receivedData) {
 
 // Utility function to get current file info (for external use)
 String getCurrentFileName() {
-    return dataBuffer.currentFileName;
+    return currentFileName;
 }
 
-// Function to manually flush buffer (for emergency use)
+// Function no longer needed - data is written immediately
 void forceFlushBuffer() {
-    Serial.println("Manual buffer flush requested");
-    flushBufferToSD();
+    Serial.println("Direct write mode - no buffer to flush");
 }
 
 // Function to initialize WiFi after ESP-NOW is set up
