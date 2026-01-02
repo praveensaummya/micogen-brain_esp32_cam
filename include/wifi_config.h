@@ -5,8 +5,8 @@
 
 // WiFi Configuration
 // Replace these with your actual WiFi credentials
-#define WIFI_SSID "s_a15"          // Your WiFi network name
-#define WIFI_PASSWORD "12345678"   // Your WiFi password
+#define WIFI_SSID "Chandana_Fiber"          // Your WiFi network name
+#define WIFI_PASSWORD "#Praveen0000"   // Your WiFi password
 
 // NTP/Time Configuration
 #define NTP_SERVER "pool.ntp.org"           // NTP server for time sync
