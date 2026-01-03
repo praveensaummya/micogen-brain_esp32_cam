@@ -378,7 +378,31 @@ boolean FtpServer::processCommand()
         {
           String fn, fs;
           fn = file.name();
-          fn.remove(0, 1);
+          
+          // Debug: Show original filename
+          if (FTP_VERBOSE_LOGGING) {
+            Serial.printf("📁 LIST Debug: Original filename: '%s'\n", fn.c_str());
+          }
+          
+          // Remove leading slash if present (for root directory listings)
+          if (fn.startsWith("/")) {
+            fn = fn.substring(1);
+          }
+          
+          // Remove current working directory prefix if present
+          if (fn.startsWith(cwdName)) {
+            fn = fn.substring(strlen(cwdName));
+            // Remove leading slash after cwd removal
+            if (fn.startsWith("/")) {
+              fn = fn.substring(1);
+            }
+          }
+          
+          // Debug: Show processed filename
+          if (FTP_VERBOSE_LOGGING) {
+            Serial.printf("📁 LIST Debug: Processed filename: '%s'\n", fn.c_str());
+          }
+          
           fs = String(file.size());
           if (file.isDirectory()) {
             data.println("01-01-2000  00:00AM <DIR> " + fn);
@@ -473,6 +497,23 @@ boolean FtpServer::processCommand()
         client.println("425 No data connection");
       else
       {
+        // Ensure file position is at the beginning to prevent missing first character
+        file.seek(0);
+        
+        // Debug: Check file state
+        if (FTP_VERBOSE_LOGGING) {
+          Serial.printf("📥 FTP RETR Debug: File size: %d bytes, position after seek: %d\n", 
+                        file.size(), file.position());
+          
+          // Read and display first few characters
+          char firstBytes[10];
+          file.readBytes(firstBytes, min((size_t)9, file.size()));
+          Serial.printf("📥 FTP RETR Debug: First bytes: '%s'\n", firstBytes);
+          
+          // Reset position again to be sure
+          file.seek(0);
+        }
+        
         if (FTP_VERBOSE_LOGGING) {
           Serial.println("📥 FTP RETR: " + String(parameters));
         }
@@ -629,6 +670,8 @@ boolean FtpServer::processCommand()
         client.println("450 Can't open " + String(parameters));
       else
       {
+        // Ensure file position is at the beginning for accurate size calculation
+        file.seek(0);
         client.println("213 " + String(file.size()));
         file.close();
       }
@@ -666,13 +709,39 @@ boolean FtpServer::dataConnect()
 
 boolean FtpServer::doRetrieve()
 {
+  // Clear buffer to prevent any garbage data
+  memset(buf, 0, FTP_BUF_SIZE);
+  
   int16_t nb = file.readBytes(buf, FTP_BUF_SIZE);
   if (nb > 0)
   {
-    data.write((uint8_t*)buf, nb);
-    bytesTransfered += nb;
-    totalBytesTransferred += nb;
-    return true;
+    if (FTP_VERBOSE_LOGGING) {
+      Serial.printf("📥 FTP: Reading %d bytes, first char: '%c' (ASCII: %d), last char: '%c'\n", 
+                    nb, buf[0], (int)buf[0], buf[nb-1]);
+      
+      // Show first few bytes as hex for debugging
+      Serial.print("📥 FTP: First 16 bytes (hex): ");
+      int maxBytes = (nb < 16) ? nb : 16;
+      for (int i = 0; i < maxBytes; i++) {
+        Serial.printf("%02X ", (unsigned char)buf[i]);
+      }
+      Serial.println();
+    }
+    
+    // Ensure data client is connected before writing
+    if (data.connected()) {
+      size_t written = data.write((uint8_t*)buf, nb);
+      if (FTP_VERBOSE_LOGGING) {
+        Serial.printf("📥 FTP: Transmitted %d bytes (written %d)\n", nb, written);
+      }
+      bytesTransfered += nb;
+      totalBytesTransferred += nb;
+      return true;
+    } else {
+      Serial.println("❌ FTP: Data connection lost during transfer");
+      closeTransfer();
+      return false;
+    }
   }
   closeTransfer();
   return false;

@@ -273,6 +273,8 @@ String generateFileName(unsigned long timestamp) {
 }
 
 bool createDataFile(const String& filename) {
+    Serial.println("📁 Creating file: " + filename);
+    
     File file = SD_MMC.open(filename, FILE_WRITE);
     if (!file) {
         Serial.println("❌ Failed to create file: " + filename);
@@ -280,15 +282,28 @@ bool createDataFile(const String& filename) {
     }
     
     // Write CSV header
-    file.println("Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,LDR_Digital_Value,Status");
+    String header = "Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,LDR_Digital_Value,Status";
+    
+    Serial.println("📝 Writing header: '" + header.substring(0, min((size_t)50, header.length())) + "...'");
+    
+    file.print(header);
+    file.print("\n"); // Ensure proper line ending
     file.flush();
+    
+    Serial.println("📏 File position after header write: " + String(file.position()));
+    Serial.println("📏 File size after header write: " + String(file.size()));
+    
     file.close();
     
-    // Simple verification - just check if file exists and has content
+    // Verification - read back the file
     File verifyFile = SD_MMC.open(filename, FILE_READ);
     if (verifyFile) {
+        String firstLine = verifyFile.readStringUntil('\n');
+        Serial.println("🔍 Verification - First line read back: '" + firstLine.substring(0, min((size_t)50, firstLine.length())) + "...'");
+        Serial.println("🔍 Verification - First char of file: '" + String(firstLine.charAt(0)) + "' (ASCII: " + String((int)firstLine.charAt(0)) + ")");
+        
         verifyFile.close();
-        Serial.println("✅ File created successfully");
+        Serial.println("✅ File created and verified successfully");
         return true;
     } else {
         Serial.println("❌ File creation verification failed");
@@ -320,13 +335,20 @@ bool writeDataWithRetry(File& file, const String& data) {
         // Check file position before write
         size_t positionBefore = file.position();
         
+        Serial.println("📝 Write attempt " + String(attempt) + ": Position before: " + String(positionBefore));
+        Serial.println("📝 Data to write: '" + data.substring(0, min((size_t)50, data.length())) + "...'");
+        Serial.println("📝 First char of data: '" + String(data.charAt(0)) + "' (ASCII: " + String((int)data.charAt(0)) + ")");
+        
         // Attempt to write data
         if (file.println(data)) {
             file.flush();
             
             // Verify write by checking file position
             size_t positionAfter = file.position();
+            Serial.println("📏 Position after write: " + String(positionAfter));
+            
             if (positionAfter > positionBefore) {
+                Serial.println("✅ Write successful on attempt " + String(attempt));
                 return true; // Write successful
             }
         }
@@ -351,18 +373,37 @@ bool writeDataWithRetry(File& file, const String& data) {
 bool verifyFileWrite(const String& filename, const String& data) {
     File file = SD_MMC.open(filename, FILE_READ);
     if (!file) {
+        Serial.println("❌ Failed to open file for verification: " + filename);
         return false;
     }
+    
+    Serial.println("🔍 Verifying file write - File size: " + String(file.size()) + " bytes");
     
     // Read the last line of the file
     String lastLine = "";
     while (file.available()) {
-        lastLine = file.readStringUntil('\n');
+        String line = file.readStringUntil('\n');
+        if (line.length() > 0) {
+            lastLine = line;
+            Serial.println("🔍 Read line: '" + line.substring(0, min((size_t)50, line.length())) + "...'");
+            Serial.println("🔍 Line first char: '" + String(line.charAt(0)) + "' (ASCII: " + String((int)line.charAt(0)) + ")");
+        }
     }
     file.close();
     
+    if (lastLine.length() == 0) {
+        Serial.println("❌ No data found in file for verification");
+        return false;
+    }
+    
     // Check if the last line contains our data (ignoring timestamp differences)
-    return lastLine.indexOf(data.substring(data.indexOf(',') + 1)) != -1;
+    String dataToCheck = data.substring(data.indexOf(',') + 1);
+    bool found = lastLine.indexOf(dataToCheck) != -1;
+    
+    Serial.println("🔍 Verification result: " + String(found ? "SUCCESS" : "FAILED"));
+    Serial.println("🔍 Looking for: '" + dataToCheck.substring(0, min((size_t)30, dataToCheck.length())) + "...'");
+    
+    return found;
 }
 
 void updateWriteStatistics(bool success) {
