@@ -347,6 +347,10 @@ boolean FtpServer::processCommand()
       client.println("501 No file name");
     else if (makePath(path))
     {
+      if (FTP_VERBOSE_LOGGING) {
+        Serial.println("🗑️ FTP DELE: Attempting to delete '" + String(path) + "'");
+      }
+      
       if (!SD_MMC.exists(path))
         client.println("550 File " + String(parameters) + " not found");
       else
@@ -355,11 +359,16 @@ boolean FtpServer::processCommand()
         {
           client.println("250 Deleted " + String(parameters));
           if (FTP_VERBOSE_LOGGING) {
-            Serial.println("🗑️ FTP DELE: " + String(parameters));
+            Serial.println("🗑️ FTP DELE: Successfully deleted '" + String(path) + "'");
           }
         }
         else
+        {
           client.println("450 Can't delete " + String(parameters));
+          if (FTP_VERBOSE_LOGGING) {
+            Serial.println("❌ FTP DELE: Failed to delete '" + String(path) + "'");
+          }
+        }
       }
     }
   }
@@ -622,49 +631,91 @@ boolean FtpServer::processCommand()
   else if (!strcmp(command, "MKD"))
   {
     String dir;
-    if (!strcmp(cwdName, "/"))
+    
+    // Check if the parameter is already an absolute path
+    if (parameters[0] == '/')
     {
+      // Absolute path - use as-is
+      dir = parameters;
+    }
+    else if (!strcmp(cwdName, "/"))
+    {
+      // Relative path from root
       dir = String("/") + parameters;
     }
     else
     {
+      // Relative path from current directory
       dir = String(cwdName) + "/" + parameters;
     }
 
+    // Remove trailing slash if present
+    if (dir.endsWith("/") && dir.length() > 1) {
+      dir = dir.substring(0, dir.length() - 1);
+    }
+
+    if (FTP_VERBOSE_LOGGING) {
+      Serial.println("📁 FTP MKD: Attempting to create '" + dir + "'");
+    }
+    
     if (SD_MMC.mkdir(dir.c_str()))
     {
       client.println("257 \"" + String(parameters) + "\" - Directory successfully created");
       if (FTP_VERBOSE_LOGGING) {
-        Serial.println("📁 FTP MKD: " + String(parameters));
+        Serial.println("📁 FTP MKD: Successfully created '" + dir + "'");
       }
     }
     else
     {
-      client.println("502 Can't create \"" + String(parameters));
+      client.println("502 Can't create \"" + String(parameters) + "\"");
+      if (FTP_VERBOSE_LOGGING) {
+        Serial.println("❌ FTP MKD: Failed to create '" + dir + "'");
+      }
     }
   }
   else if (!strcmp(command, "RMD"))
   {
     String dir;
-    if (!strcmp(cwdName, "/"))
+    
+    // Check if the parameter is already an absolute path
+    if (parameters[0] == '/')
     {
+      // Absolute path - use as-is
+      dir = parameters;
+    }
+    else if (!strcmp(cwdName, "/"))
+    {
+      // Relative path from root
       dir = String("/") + parameters;
     }
     else
     {
+      // Relative path from current directory
       dir = String(cwdName) + "/" + parameters;
     }
 
+    // Remove trailing slash if present
+    if (dir.endsWith("/") && dir.length() > 1) {
+      dir = dir.substring(0, dir.length() - 1);
+    }
+
+    if (FTP_VERBOSE_LOGGING) {
+      Serial.println("🗑️ FTP RMD: Attempting to remove '" + dir + "'");
+    }
+    
     if (SD_MMC.rmdir(dir.c_str()))
     {
       client.println("250 RMD command successful");
       if (FTP_VERBOSE_LOGGING) {
-        Serial.println("🗑️ FTP RMD: " + String(parameters));
+        Serial.println("🗑️ FTP RMD: Successfully removed '" + dir + "'");
       }
     }
     else
     {
-      client.println("502 Can't delete \"" + String(parameters));
+      client.println("502 Can't delete \"" + String(parameters) + "\"");
+      if (FTP_VERBOSE_LOGGING) {
+        Serial.println("❌ FTP RMD: Failed to remove '" + dir + "'");
+      }
     }
   }
   else if (!strcmp(command, "RNFR"))
