@@ -1,6 +1,6 @@
-#include "../include/espnow_handler.h"
+#include "espnow_handler.h"
 #include "sd_card.h"
-#include "../include/wifi_config.h"
+#include "wifi_config.h"
 
 // Global variables for callback communication (must be static for ESP-NOW)
 sensor_data_t* ESPNowHandler::g_receivedData = nullptr;

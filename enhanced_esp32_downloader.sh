@@ -9,7 +9,7 @@ set -euo pipefail  # Exit on error, undefined variables, and pipe failures
 
 # Configuration
 readonly SCRIPT_VERSION="2.0"
-readonly DEFAULT_HOST="192.168.4.1"
+readonly DEFAULT_HOST="192.168.XX.XX"
 readonly DEFAULT_PORT="21"
 readonly DEFAULT_USER="esp32"
 readonly DEFAULT_PASS="esp32"
