@@ -178,6 +178,9 @@ void FtpServer::clientConnected()
   }
   client.println("220--- Welcome to ESP32 FTP Server ---");
   client.println("220--- Enhanced for SD_MMC Support ---");
+  #if FTP_UTF8_SUPPORT
+  client.println("220--- UTF-8 Filename Support Enabled ---");
+  #endif
   client.println("220 -- Version " + String(FTP_SERVER_VERSION) + " --");
   iCL = 0;
 }
@@ -373,45 +376,46 @@ boolean FtpServer::processCommand()
         client.println("550 Can't open directory " + String(cwdName));
       else
       {
+        // Small delay to ensure data connection is stable for FileZilla
+        delay(50);
+        
         File file = dir.openNextFile();
         while (file)
         {
           String fn, fs;
           fn = file.name();
           
-          // Debug: Show original filename
-          if (FTP_VERBOSE_LOGGING) {
-            Serial.printf("📁 LIST Debug: Original filename: '%s'\n", fn.c_str());
-          }
+          // Clean and sanitize filename for UTF-8 compatibility
+          fn = sanitizeFilename(fn);
           
-          // Remove leading slash if present (for root directory listings)
+          // Simple filename cleaning - only remove leading slash for root
           if (fn.startsWith("/")) {
             fn = fn.substring(1);
           }
           
-          // Remove current working directory prefix if present
-          if (fn.startsWith(cwdName)) {
-            fn = fn.substring(strlen(cwdName));
-            // Remove leading slash after cwd removal
-            if (fn.startsWith("/")) {
-              fn = fn.substring(1);
-            }
-          }
-          
-          // Debug: Show processed filename
-          if (FTP_VERBOSE_LOGGING) {
-            Serial.printf("📁 LIST Debug: Processed filename: '%s'\n", fn.c_str());
+          // Skip empty filenames and dot files (.) and (..)
+          if (fn.length() == 0 || fn == "." || fn == "..") {
+            file = dir.openNextFile();
+            continue;
           }
           
           fs = String(file.size());
+          
+          // Send directory listing with proper encoding
+          String listingLine;
           if (file.isDirectory()) {
-            data.println("01-01-2000  00:00AM <DIR> " + fn);
+            listingLine = "01-01-2000  00:00AM <DIR> " + fn;
           } else {
-            data.println("01-01-2000  00:00AM " + fs + " " + fn);
+            listingLine = "01-01-2000  00:00AM " + fs + " " + fn;
           }
+          
+          data.println(listingLine);
           nm++;
           file = dir.openNextFile();
         }
+        
+        // Ensure all data is flushed before sending completion
+        data.flush();
         client.println("226 " + String(nm) + " matches total");
       }
       data.stop();
@@ -432,22 +436,45 @@ boolean FtpServer::processCommand()
         client.println("550 Can't open directory " + String(cwdName));
       else
       {
+        // Small delay to ensure data connection is stable for FileZilla
+        delay(50);
+        
         File file = dir.openNextFile();
         while (file)
         {
           String fn, fs;
           fn = file.name();
-          fn.remove(0, strlen(cwdName));
-          if (fn[0] == '/') fn.remove(0, 1);
-          fs = String(file.size());
-          if (file.isDirectory()) {
-            data.println("Type=dir;Size=" + fs + ";modify=20000101000000; " + fn);
-          } else {
-            data.println("Type=file;Size=" + fs + ";modify=20000101000000; " + fn);
+          
+          // Clean and sanitize filename for UTF-8 compatibility
+          fn = sanitizeFilename(fn);
+          
+          // Simple filename cleaning - only remove leading slash for root
+          if (fn.startsWith("/")) {
+            fn = fn.substring(1);
           }
+          
+          // Skip empty filenames and dot files
+          if (fn.length() == 0 || fn == "." || fn == "..") {
+            file = dir.openNextFile();
+            continue;
+          }
+          
+          fs = String(file.size());
+          
+          String mlsdLine;
+          if (file.isDirectory()) {
+            mlsdLine = "Type=dir;Size=" + fs + ";modify=20000101000000; " + fn;
+          } else {
+            mlsdLine = "Type=file;Size=" + fs + ";modify=20000101000000; " + fn;
+          }
+          
+          data.println(mlsdLine);
           nm++;
           file = dir.openNextFile();
         }
+        
+        // Ensure all data is flushed before sending completion
+        data.flush();
         client.println("226-options: -a -l");
         client.println("226 " + String(nm) + " matches total");
       }
@@ -467,13 +494,33 @@ boolean FtpServer::processCommand()
         client.println("550 Can't open directory " + String(parameters));
       else
       {
+        // Small delay to ensure data connection is stable for FileZilla
+        delay(50);
+        
         File file = dir.openNextFile();
         while (file)
         {
-          data.println(file.name());
-          nm++;
+          String fn = file.name();
+          
+          // Clean and sanitize filename for UTF-8 compatibility
+          fn = sanitizeFilename(fn);
+          
+          // Remove leading slash if present
+          if (fn.startsWith("/")) {
+            fn = fn.substring(1);
+          }
+          
+          // Skip empty filenames and dot files
+          if (fn.length() > 0 && fn != "." && fn != "..") {
+            data.println(fn);
+            nm++;
+          }
+          
           file = dir.openNextFile();
         }
+        
+        // Ensure all data is flushed before sending completion
+        data.flush();
         client.println("226 " + String(nm) + " matches total");
       }
       data.stop();
@@ -500,15 +547,33 @@ boolean FtpServer::processCommand()
         // Ensure file position is at the beginning to prevent missing first character
         file.seek(0);
         
-        // Debug: Check file state
+        // Debug: Check file state (safe for binary files)
         if (FTP_VERBOSE_LOGGING) {
           Serial.printf("📥 FTP RETR Debug: File size: %d bytes, position after seek: %d\n", 
                         file.size(), file.position());
           
-          // Read and display first few characters
-          char firstBytes[10];
-          file.readBytes(firstBytes, min((size_t)9, file.size()));
-          Serial.printf("📥 FTP RETR Debug: First bytes: '%s'\n", firstBytes);
+          // Read and display first few characters safely
+          char firstBytes[17];
+          size_t bytesToRead = min((size_t)16, file.size());
+          file.readBytes(firstBytes, bytesToRead);
+          
+          // Show as hex to avoid encoding issues
+          Serial.print("📥 FTP RETR Debug: First bytes (hex): ");
+          for (size_t i = 0; i < bytesToRead; i++) {
+            Serial.printf("%02X ", (unsigned char)firstBytes[i]);
+          }
+          Serial.println();
+          
+          // Show printable characters only
+          Serial.print("📥 FTP RETR Debug: First chars (printable): ");
+          for (size_t i = 0; i < bytesToRead; i++) {
+            if (firstBytes[i] >= 32 && firstBytes[i] <= 126) {
+              Serial.print(firstBytes[i]);
+            } else {
+              Serial.print('.');
+            }
+          }
+          Serial.println();
           
           // Reset position again to be sure
           file.seek(0);
@@ -695,13 +760,22 @@ boolean FtpServer::dataConnect()
     while (!dataServer.hasClient() && millis() - startTime < 10000)
     {
       yield();
+      // Small delay to prevent excessive CPU usage
+      delayMicroseconds(100);
     }
     if (dataServer.hasClient()) {
       data.stop();
       data = dataServer.available();
+      
+      // Additional setup for better compatibility
+      data.setTimeout(1000); // 1 second timeout
+      
       if (FTP_DEBUG) {
         Serial.println("📡 FTP data connection established");
       }
+      
+      // Small delay to ensure connection is stable
+      delay(10);
     }
   }
   return data.connected();
@@ -716,14 +790,25 @@ boolean FtpServer::doRetrieve()
   if (nb > 0)
   {
     if (FTP_VERBOSE_LOGGING) {
-      Serial.printf("📥 FTP: Reading %d bytes, first char: '%c' (ASCII: %d), last char: '%c'\n", 
-                    nb, buf[0], (int)buf[0], buf[nb-1]);
+      // Safe debugging output that handles encoding issues
+      Serial.printf("📥 FTP: Reading %d bytes\n", nb);
       
-      // Show first few bytes as hex for debugging
+      // Show first few bytes as hex for debugging (safer for binary data)
       Serial.print("📥 FTP: First 16 bytes (hex): ");
       int maxBytes = (nb < 16) ? nb : 16;
       for (int i = 0; i < maxBytes; i++) {
         Serial.printf("%02X ", (unsigned char)buf[i]);
+      }
+      Serial.println();
+      
+      // Show printable characters only (avoid encoding issues)
+      Serial.print("📥 FTP: First 16 chars (printable only): ");
+      for (int i = 0; i < maxBytes; i++) {
+        if (buf[i] >= 32 && buf[i] <= 126) {
+          Serial.print(buf[i]);
+        } else {
+          Serial.print('.');
+        }
       }
       Serial.println();
     }
@@ -983,4 +1068,43 @@ void FtpServer::logFTPEvent(const String& message)
   if (FTP_VERBOSE_LOGGING) {
     Serial.println("[FTP] " + message);
   }
+}
+
+String FtpServer::sanitizeFilename(const String& filename)
+{
+  String sanitized = filename;
+  
+  // Remove or replace problematic UTF-8 characters
+  for (int i = 0; i < sanitized.length(); i++) {
+    char c = sanitized.charAt(i);
+    
+    // Replace problematic control characters (except tab, newline, carriage return)
+    if (c < 32 && c != '\t' && c != '\n' && c != '\r') {
+      sanitized.setCharAt(i, '_');
+    }
+    // Replace characters that can cause encoding issues in filenames
+    else if (c == '?' || c == '*' || c == '"' || c == '<' || c == '>' || c == '|' || c == ':') {
+      sanitized.setCharAt(i, '_');
+    }
+    // Replace extended ASCII that might be misinterpreted as UTF-8
+    else if (c > 126 && c < 160) {
+      sanitized.setCharAt(i, '_');
+    }
+    #if !FTP_UTF8_SUPPORT
+    // Replace non-ASCII characters if UTF-8 support is disabled
+    else if (c > 127) {
+      sanitized.setCharAt(i, '_');
+    }
+    #endif
+  }
+  
+  // Trim leading and trailing whitespace
+  sanitized.trim();
+  
+  // Ensure filename is not empty after sanitization
+  if (sanitized.length() == 0) {
+    sanitized = "unnamed_file";
+  }
+  
+  return sanitized;
 }

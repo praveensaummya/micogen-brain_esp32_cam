@@ -54,6 +54,7 @@ private:
   char * makeDateTimeStr(char * tstr, uint16_t date, uint16_t time);
   int8_t readChar();
   void logFTPEvent(const String& message);
+  String sanitizeFilename(const String& filename);
 
   IPAddress dataIp;
   WiFiClient client;

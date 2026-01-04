@@ -24,4 +24,7 @@
 #define FTP_DEBUG true
 #define FTP_VERBOSE_LOGGING true
 
+// Encoding and Character Support
+#define FTP_UTF8_SUPPORT true
+
 #endif // FTP_SERVER_CONFIG_H
