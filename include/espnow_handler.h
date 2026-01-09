@@ -6,6 +6,7 @@
 #include <WiFi.h>
 #include "sensor_data.h"
 #include "config.h"
+#include "relay_command.h"
 
 /**
  * @brief ESP-NOW communication handler for ESP32 receiver
@@ -21,8 +22,9 @@ private:
     static bool* g_dataReceived;
     static unsigned long* g_lastDataTime;
     
-    // Static callback function (must be static for ESP-NOW)
+    // Static callback functions (must be static for ESP-NOW)
     static void onDataReceived(const uint8_t* mac, const uint8_t* incomingData, int len);
+    static void onDataSent(const uint8_t* mac, esp_now_send_status_t status);
     
 public:
     ESPNowHandler();
@@ -96,6 +98,24 @@ public:
      */
     void listPeers();
     
+    /**
+     * @brief Send relay command to esp8266_suvo
+     * @param relayIndex Relay index (0-7) or 255 for all
+     * @param durationMs Duration in milliseconds (0 = turn off)
+     * @param command Command type (CMD_OFF, CMD_ON, CMD_PULSE)
+     * @param peerMac MAC address of esp8266_suvo (use broadcast if null)
+     * @return true if send was queued successfully
+     */
+    bool sendRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command, const uint8_t* peerMac = nullptr);
+    
+    /**
+     * @brief Send relay command to broadcast address
+     * @param relayIndex Relay index (0-7) or 255 for all
+     * @param durationMs Duration in milliseconds (0 = turn off)
+     * @param command Command type (CMD_OFF, CMD_ON, CMD_PULSE)
+     * @return true if send was queued successfully
+     */
+    bool broadcastRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command);
 
 };
 

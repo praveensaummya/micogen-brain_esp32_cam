@@ -7,17 +7,14 @@ sensor_data_t* ESPNowHandler::g_receivedData = nullptr;
 bool* ESPNowHandler::g_dataReceived = nullptr;
 unsigned long* ESPNowHandler::g_lastDataTime = nullptr;
 
+// Send result tracking for relay commands
+static bool g_lastSendSuccess = false;
+static const uint8_t* g_lastSendMac = nullptr;
+
 ESPNowHandler::ESPNowHandler() : macAddress(""), isInitialized(false) {
 }
 
 void ESPNowHandler::onDataReceived(const uint8_t* mac, const uint8_t* incomingData, int len) {
-    // Copies the sender mac address to a string
-    char macStr[18];
-    Serial.print("Packet received from: ");
-    snprintf(macStr, sizeof(macStr), "%02x:%02x:%02x:%02x:%02x:%02x",
-             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    Serial.println(macStr);
-    
     if (g_receivedData && g_dataReceived && g_lastDataTime) {
         if (len == sizeof(sensor_data_t)) {
             memcpy(g_receivedData, incomingData, sizeof(sensor_data_t));
@@ -27,53 +24,69 @@ void ESPNowHandler::onDataReceived(const uint8_t* mac, const uint8_t* incomingDa
             // Save data to SD card immediately
             saveDataToSD(*g_receivedData);
             
-            Serial.printf("Board ID: %u bytes\n", len);
-            Serial.printf("AHT21 Temperature: %4.2f °C\n", g_receivedData->aht21_temperature);
-            Serial.printf("AHT21 Humidity: %4.2f %%\n", g_receivedData->aht21_humidity);
-            Serial.printf("DHT22 Temperature: %4.2f °C\n", g_receivedData->dht22_temperature);
-            Serial.printf("DHT22 Humidity: %4.2f %%\n", g_receivedData->dht22_humidity);
-            Serial.printf("Soil Moisture: %4.2f %%\n", g_receivedData->soil_moisture);
-            Serial.printf("DS18B20 Temperature: %4.2f °C\n", g_receivedData->ds18b20_temp);
-            Serial.printf("ENS TVOC: %u\n", g_receivedData->ens_tvoc);
-            Serial.printf("ENS eCO2: %u\n", g_receivedData->ens_eco2);
-            Serial.printf("ENS AQI: %u\n", g_receivedData->ens_aqi);
-            Serial.printf("LDR Light: %4.2f %%\n", g_receivedData->ldr_light_percentage);
+            // Print received sensor data
+            Serial.println("=== SENSOR DATA RECEIVED ===");
+            Serial.printf("AHT21: %.1f°C, %.1f%% %s\n", 
+                g_receivedData->aht21_temperature, 
+                g_receivedData->aht21_humidity,
+                g_receivedData->aht21_valid ? "" : "(invalid)");
+            Serial.printf("DHT22: %.1f°C, %.1f%% %s\n", 
+                g_receivedData->dht22_temperature, 
+                g_receivedData->dht22_humidity,
+                g_receivedData->dht22_valid ? "" : "(invalid)");
+            Serial.printf("Soil Moisture: %.1f%%\n", g_receivedData->soil_moisture);
+            Serial.printf("DS18B20: %.1f°C\n", g_receivedData->ds18b20_temp);
+            Serial.printf("ENS160: TVOC=%u, eCO2=%u, AQI=%u\n", 
+                g_receivedData->ens_tvoc, 
+                g_receivedData->ens_eco2, 
+                g_receivedData->ens_aqi);
+            Serial.printf("LDR: %.1f%% (raw=%d)\n", 
+                g_receivedData->ldr_light_percentage, 
+                g_receivedData->ldr_raw_value);
             Serial.printf("Status: %s\n", g_receivedData->status);
-            Serial.println();
+            Serial.println("=============================");
         } else {
             Serial.printf("Data length error: %d bytes\n", len);
         }
     }
 }
 
+void ESPNowHandler::onDataSent(const uint8_t* mac, esp_now_send_status_t status) {
+    g_lastSendSuccess = (status == ESP_NOW_SEND_SUCCESS);
+    g_lastSendMac = mac;
+    
+    if (status == ESP_NOW_SEND_SUCCESS) {
+        // Serial.println("ESP-NOW send success");
+    } else {
+        Serial.printf("ESP-NOW send failed to: %02X:%02X:%02X:%02X:%02X:%02X\n",
+                     mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    }
+}
 
 
 bool ESPNowHandler::initialize() {
-    // Set the device as a Station and Soft Access Point simultaneously (like in sample)
+    // Set the device as a Station and Soft Access Point simultaneously
     WiFi.mode(WIFI_AP_STA);
     
     // Set up Access Point with a known SSID for sender to sync with
     WiFi.softAP("ESP32_RECEIVER", "password123");
     delay(100);
-    Serial.print("Access Point IP: ");
-    Serial.println(WiFi.softAPIP());
     
     // Set device as a Wi-Fi Station
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     int attempts = 0;
     while (WiFi.status() != WL_CONNECTED && attempts < 20) {
         delay(1000);
-        Serial.println("Setting as a Wi-Fi Station..");
+        if (attempts < 3) {
+            Serial.println("Connecting to WiFi...");
+        }
         attempts++;
     }
     
     if (WiFi.status() == WL_CONNECTED) {
-        Serial.print("Station IP Address: ");
-        Serial.println(WiFi.localIP());
-        Serial.print("Wi-Fi Channel: ");
-        Serial.println(WiFi.channel());
+        Serial.println("✅ WiFi connected: " + WiFi.localIP().toString());
     } else {
-        Serial.println("Failed to connect to WiFi, continuing with AP mode only");
+        Serial.println("⚠️ WiFi connection failed, continuing with AP mode only");
     }
     
     // Init ESP-NOW
@@ -93,12 +106,15 @@ bool ESPNowHandler::initialize() {
         return false;
     }
     
+    // Register send callback for relay command delivery confirmation
+    esp_err_t sendCbResult = esp_now_register_send_cb(ESPNowHandler::onDataSent);
+    if (sendCbResult != ESP_OK) {
+        Serial.println("Warning: Could not register ESP-NOW send callback (continuing anyway)");
+        // Non-fatal, relay commands will still work
+    }
+    
     // Get MAC address of this device
     macAddress = WiFi.macAddress();
-    
-    // Print channel info for sender reference
-    Serial.printf("ESP-NOW Receiver ready on channel %d\n", WiFi.channel());
-    Serial.println("Sender should scan for SSID: ESP32_RECEIVER");
     
     isInitialized = true;
     return true;
@@ -220,5 +236,41 @@ void ESPNowHandler::listPeers() {
     }
     
     Serial.printf("Peers: %d\n", peerNum.total_num);
+}
+
+bool ESPNowHandler::sendRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command, const uint8_t* peerMac) {
+    if (!isInitialized) {
+        Serial.println("ESP-NOW not initialized, cannot send relay command");
+        return false;
+    }
+    
+    // Create the relay command
+    RelayCommand cmd = createRelayCommand(relayIndex, durationMs, command);
+    
+    // Determine target MAC
+    uint8_t targetMac[6];
+    if (peerMac != nullptr) {
+        memcpy(targetMac, peerMac, 6);
+    } else {
+        // Use broadcast address
+        memset(targetMac, 0xFF, 6);
+    }
+    
+    // Send the command directly - peer was already added during setup()
+    // No need to re-add peer on every send (this was causing interference!)
+    esp_err_t result = esp_now_send(targetMac, reinterpret_cast<const uint8_t*>(&cmd), sizeof(cmd));
+    
+    if (result == ESP_OK) {
+        Serial.printf("Relay command sent: index=%u, duration=%ums, cmd=%u\n", 
+                     relayIndex, durationMs, command);
+        return true;
+    } else {
+        Serial.printf("Failed to send relay command: 0x%02X\n", result);
+        return false;
+    }
+}
+
+bool ESPNowHandler::broadcastRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command) {
+    return sendRelayCommand(relayIndex, durationMs, command, nullptr);
 }
 

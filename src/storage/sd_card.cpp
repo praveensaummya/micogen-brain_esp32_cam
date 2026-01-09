@@ -43,7 +43,7 @@ String getSDCardInfo();
 void logSDCardError(const String& error);
 
 void initMicroSDCard() {
-    Serial.println("Initializing SD Card with Enhanced Error Handling...");
+    Serial.println("📁 Initializing SD Card...");
     
     if(!SD_MMC.begin()) {
         Serial.println("❌ SD Card Mount Failed");
@@ -65,60 +65,23 @@ void initMicroSDCard() {
         return;
     }
     
-    Serial.println("✅ SD Card initialized successfully");
-    Serial.println("📊 " + getSDCardInfo());
+    Serial.println("✅ SD Card initialized: " + getSDCardInfo());
     
-    // Initialize WiFi and wait for time synchronization
-    Serial.println("🌐 Initializing WiFi for time synchronization...");
-    if (!initWiFiForSDCard()) {
-        Serial.println("⚠️ WiFi initialization failed, will use system time");
-    }
+    // Initialize WiFi for time synchronization
+    initWiFiForSDCard();
     
-    // Ensure we have valid time before creating files
-    Serial.println("🔄 Waiting for valid timestamp...");
-    unsigned long timeWaitStart = millis();
-    bool validTime = false;
-    
-    while (millis() - timeWaitStart < 15000) { // Wait up to 15 seconds for valid time
-        String timestamp = getCurrentTimestamp();
-        if (timestamp.indexOf("SYS_") == -1 || millis() > 10000) { // Have NTP time or waited long enough
-            validTime = true;
-            Serial.println("✅ Valid timestamp obtained: " + timestamp);
-            break;
-        }
-        delay(1000);
-    }
-    
-    if (!validTime) {
-        Serial.println("⚠️ Using system time for file naming");
-    }
-    
-    // Initialize file variables
-    currentFileName = "";
-    
-    // Create initial file with proper timestamp
-    String initialFileName = generateFileName(millis());
-    Serial.println("📁 Generating initial filename: " + initialFileName);
-    Serial.println("🕐 Current timestamp for filename: " + getCurrentTimestamp());
-    
-    if (createDataFile(initialFileName)) {
-        currentFileName = initialFileName;
-        fileStartTime = millis();
-        Serial.println("✅ Initial data file created successfully!");
-        Serial.println("📄 File path: " + currentFileName);
-        Serial.println("⏰ Batch start time: " + String(fileStartTime));
-        Serial.println("🔄 Next file rotation in: 5 minutes (300 seconds)");
-    } else {
+    // Create initial file
+    currentFileName = generateFileName(millis());
+    if (!createDataFile(currentFileName)) {
         Serial.println("❌ Failed to create initial data file");
         logSDCardError("Failed to create initial file");
+        return;
     }
+    
+    fileStartTime = millis();
 }
 
 bool verifySDCardSpace() {
-    uint64_t totalBytes = SD_MMC.totalBytes();
-    
-    Serial.printf("SD Card - Total: %llu MB\n", totalBytes / (1024 * 1024));
-    
     // ESP32 doesn't have freeBytes() method, so we estimate by checking available space
     // Basic check - ensure we have some space by trying to write a small test file
     File testFile = SD_MMC.open("/space_test.tmp", FILE_WRITE);
@@ -153,39 +116,11 @@ bool initWiFiForSDCard() {
     
     if (WiFi.status() == WL_CONNECTED) {
         isWiFiConnected = true;
-        Serial.println("✅ WiFi connected successfully!");
-        Serial.println("📡 IP Address: " + WiFi.localIP().toString());
-        Serial.println("🌐 Gateway: " + WiFi.gatewayIP().toString());
-        Serial.println("📶 Signal Strength: " + String(WiFi.RSSI()) + " dBm");
-        
-        // Initialize time and wait for NTP synchronization
         initTime();
-        
-        // Wait for NTP sync to complete (up to 10 seconds)
-        Serial.println("⏳ Waiting for NTP time synchronization...");
-        bool ntpSynced = false;
-        unsigned long ntpStartTime = millis();
-        
-        while (millis() - ntpStartTime < 10000) {
-            struct tm timeinfo;
-            if (getLocalTime(&timeinfo)) {
-                ntpSynced = true;
-                break;
-            }
-            delay(500);
-        }
-        
-        if (ntpSynced) {
-            Serial.println("✅ NTP time synchronization completed!");
-            Serial.println("📅 Current time: " + getCurrentTimestamp());
-        } else {
-            Serial.println("⚠️ NTP sync timeout, using current time");
-        }
-        
         return true;
     } else {
         isWiFiConnected = false;
-        Serial.println("⚠️ WiFi connection failed, using system time fallback");
+        Serial.println("⚠️ WiFi connection failed, using system time");
         return false;
     }
 }
@@ -193,20 +128,11 @@ bool initWiFiForSDCard() {
 void initTime() {
     if (!isWiFiConnected) return;
     
-    Serial.println("🕐 Initializing NTP time synchronization...");
-    Serial.println("🌐 NTP Server: " + String(NTP_SERVER));
-    Serial.println("🌍 Timezone: GMT" + String(GMT_OFFSET / 3600) + ":" + String((GMT_OFFSET % 3600) / 60));
-    
     configTime(GMT_OFFSET, DAYLIGHT_OFFSET, NTP_SERVER);
     
     struct tm timeinfo;
     if (getLocalTime(&timeinfo)) {
-        Serial.println("✅ Time synchronized successfully via NTP!");
-        Serial.println("📅 Current date/time: " + String(timeinfo.tm_year + 1900) + "-" + 
-                     String(timeinfo.tm_mon + 1) + "-" + String(timeinfo.tm_mday) + " " +
-                     String(timeinfo.tm_hour) + ":" + String(timeinfo.tm_min) + ":" + String(timeinfo.tm_sec));
-    } else {
-        Serial.println("⚠️ NTP time synchronization failed - using system time");
+        Serial.println("✅ Time synchronized: " + getCurrentTimestamp());
     }
 }
 
@@ -246,14 +172,7 @@ String generateFileName(unsigned long timestamp) {
                      timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday,
                      timeinfo.tm_hour, timeinfo.tm_min);
             filename = String(filenameBuffer);
-            Serial.println("📅 Using NTP time for filename: " + String(timeinfo.tm_year + 1900) + "-" + 
-                         String(timeinfo.tm_mon + 1) + "-" + String(timeinfo.tm_mday) + " " +
-                         String(timeinfo.tm_hour) + ":" + String(timeinfo.tm_min));
-        } else {
-            Serial.println("⚠️ NTP time not available, using system time");
         }
-    } else {
-        Serial.println("⚠️ WiFi not connected, using system time for filename");
     }
     
     if (filename.isEmpty()) {
@@ -266,15 +185,12 @@ String generateFileName(unsigned long timestamp) {
         char filenameBuffer[30];
         snprintf(filenameBuffer, sizeof(filenameBuffer), "/se_data_SYS_%02lu%02lu.csv", hours, minutes);
         filename = String(filenameBuffer);
-        Serial.println("📅 Using system time for filename: " + String(hours) + ":" + String(minutes));
     }
     
     return filename;
 }
 
 bool createDataFile(const String& filename) {
-    Serial.println("📁 Creating file: " + filename);
-    
     File file = SD_MMC.open(filename, FILE_WRITE);
     if (!file) {
         Serial.println("❌ Failed to create file: " + filename);
@@ -284,31 +200,12 @@ bool createDataFile(const String& filename) {
     // Write CSV header
     String header = "Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,LDR_Digital_Value,Status";
     
-    Serial.println("📝 Writing header: '" + header.substring(0, min((size_t)50, header.length())) + "...'");
-    
     file.print(header);
-    file.print("\n"); // Ensure proper line ending
+    file.print("\n");
     file.flush();
-    
-    Serial.println("📏 File position after header write: " + String(file.position()));
-    Serial.println("📏 File size after header write: " + String(file.size()));
-    
     file.close();
     
-    // Verification - read back the file
-    File verifyFile = SD_MMC.open(filename, FILE_READ);
-    if (verifyFile) {
-        String firstLine = verifyFile.readStringUntil('\n');
-        Serial.println("🔍 Verification - First line read back: '" + firstLine.substring(0, min((size_t)50, firstLine.length())) + "...'");
-        Serial.println("🔍 Verification - First char of file: '" + String(firstLine.charAt(0)) + "' (ASCII: " + String((int)firstLine.charAt(0)) + ")");
-        
-        verifyFile.close();
-        Serial.println("✅ File created and verified successfully");
-        return true;
-    } else {
-        Serial.println("❌ File creation verification failed");
-        return false;
-    }
+    return true;
 }
 
 void formatSensorData(const sensor_data_t& data, String& csvLine) {
@@ -332,28 +229,12 @@ void formatSensorData(const sensor_data_t& data, String& csvLine) {
 
 bool writeDataWithRetry(File& file, const String& data) {
     for (int attempt = 1; attempt <= MAX_WRITE_RETRIES; attempt++) {
-        // Check file position before write
-        size_t positionBefore = file.position();
-        
-        Serial.println("📝 Write attempt " + String(attempt) + ": Position before: " + String(positionBefore));
-        Serial.println("📝 Data to write: '" + data.substring(0, min((size_t)50, data.length())) + "...'");
-        Serial.println("📝 First char of data: '" + String(data.charAt(0)) + "' (ASCII: " + String((int)data.charAt(0)) + ")");
-        
         // Attempt to write data
         if (file.println(data)) {
             file.flush();
-            
-            // Verify write by checking file position
-            size_t positionAfter = file.position();
-            Serial.println("📏 Position after write: " + String(positionAfter));
-            
-            if (positionAfter > positionBefore) {
-                Serial.println("✅ Write successful on attempt " + String(attempt));
-                return true; // Write successful
-            }
+            return true; // Write successful
         }
         
-        Serial.printf("⚠️ Write attempt %d failed, retrying...\n", attempt);
         delay(100 * attempt); // Progressive delay
         
         // Try to reopen file if write failed
@@ -377,16 +258,12 @@ bool verifyFileWrite(const String& filename, const String& data) {
         return false;
     }
     
-    Serial.println("🔍 Verifying file write - File size: " + String(file.size()) + " bytes");
-    
     // Read the last line of the file
     String lastLine = "";
     while (file.available()) {
         String line = file.readStringUntil('\n');
         if (line.length() > 0) {
             lastLine = line;
-            Serial.println("🔍 Read line: '" + line.substring(0, min((size_t)50, line.length())) + "...'");
-            Serial.println("🔍 Line first char: '" + String(line.charAt(0)) + "' (ASCII: " + String((int)line.charAt(0)) + ")");
         }
     }
     file.close();
@@ -399,9 +276,6 @@ bool verifyFileWrite(const String& filename, const String& data) {
     // Check if the last line contains our data (ignoring timestamp differences)
     String dataToCheck = data.substring(data.indexOf(',') + 1);
     bool found = lastLine.indexOf(dataToCheck) != -1;
-    
-    Serial.println("🔍 Verification result: " + String(found ? "SUCCESS" : "FAILED"));
-    Serial.println("🔍 Looking for: '" + dataToCheck.substring(0, min((size_t)30, dataToCheck.length())) + "...'");
     
     return found;
 }
@@ -454,62 +328,29 @@ void saveDataToSD(sensor_data_t receivedData) {
     // Check if we need to start a new file (5 minutes passed)
     if (currentFileName.isEmpty()) {
         // First time - create initial file
-        Serial.println("🏁 First data collection - creating initial file");
         fileStartTime = currentTime;
         currentFileName = generateFileName(currentTime);
-        Serial.println("📁 Generated filename: " + currentFileName);
-        Serial.println("🕐 Timestamp used: " + getCurrentTimestamp());
         if (!createDataFile(currentFileName)) {
             Serial.println("❌ Failed to create initial file");
             return;
         }
-        Serial.println("✅ Initial file created successfully");
     } else if (currentTime - fileStartTime >= FILE_DURATION_MS) {
         // Time to create a new file
-        unsigned long elapsedTime = currentTime - fileStartTime;
-        Serial.println("🔄 5-MINUTE BATCH COMPLETE!");
-        Serial.println("⏱️ Batch duration: " + String(elapsedTime / 1000) + " seconds");
-        Serial.println("📄 Previous file: " + currentFileName);
-        
-        // Ensure we have current time before creating new file
-        Serial.println("🔄 Getting fresh timestamp for new file...");
-        String currentTimestamp = getCurrentTimestamp();
-        Serial.println("🕐 Fresh timestamp obtained: " + currentTimestamp);
-        
-        Serial.println("🔄 Creating new data file for next batch...");
-        
         fileStartTime = currentTime;
         currentFileName = generateFileName(currentTime);
-        Serial.println("📁 New filename: " + currentFileName);
-        Serial.println("🕐 New timestamp: " + getCurrentTimestamp());
-        Serial.println("⏰ New batch start time: " + String(fileStartTime));
         
         if (!createDataFile(currentFileName)) {
             Serial.println("❌ Failed to create new file");
             return;
         }
-        Serial.println("✅ New batch file created successfully");
-        Serial.println("🔄 Next rotation in: 5 minutes (300 seconds)");
-    } else {
-        // Show progress for current batch
-        unsigned long elapsedTime = currentTime - fileStartTime;
-        unsigned long remainingTime = FILE_DURATION_MS - elapsedTime;
-        if (elapsedTime % 60000 == 0) { // Every minute
-            Serial.println("📊 Batch Progress: " + String(elapsedTime / 1000) + "s elapsed, " + 
-                         String(remainingTime / 1000) + "s remaining");
-        }
     }
     
     // Write data with verification
     if (!currentFileName.isEmpty()) {
-        Serial.println("📝 Writing sensor data to: " + currentFileName);
         File file = SD_MMC.open(currentFileName, FILE_APPEND);
         if (file) {
             String csvLine;
             formatSensorData(receivedData, csvLine);
-            
-            Serial.println("📋 Data preview: " + csvLine.substring(0, min((size_t)80, csvLine.length())) + "...");
-            Serial.println("🕐 Data timestamp: " + getCurrentTimestamp());
             
             bool writeSuccess = writeDataWithRetry(file, csvLine);
             file.close();
@@ -517,8 +358,6 @@ void saveDataToSD(sensor_data_t receivedData) {
             if (writeSuccess) {
                 // Additional verification
                 if (verifyFileWrite(currentFileName, csvLine)) {
-                    Serial.println("✅ Data written and verified successfully");
-                    Serial.println("📊 File size after write: " + String(SD_MMC.open(currentFileName, FILE_READ).size()) + " bytes");
                     updateWriteStatistics(true);
                 } else {
                     Serial.println("❌ Data write verification failed");
@@ -557,13 +396,9 @@ void forceFlushBuffer() {
     if (!currentFileName.isEmpty()) {
         File file = SD_MMC.open(currentFileName, FILE_READ);
         if (file) {
-            Serial.printf("📁 Current file size: %d bytes\n", file.size());
-            time_t lastWrite = file.getLastWrite();
-            Serial.printf("📊 Last modified: %s\n", ctime(&lastWrite));
             file.close();
         }
     }
-    Serial.println("💾 Direct write mode - no buffer to flush");
 }
 
 // Function to initialize WiFi after ESP-NOW is set up

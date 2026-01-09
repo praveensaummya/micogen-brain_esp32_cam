@@ -5,6 +5,7 @@
 #include "sd_card.h"
 #include "espnow_handler.h"
 #include "config.h"
+#include "relay_command.h"
 #include "ESP32FtpServer_MMC.h"
 #include "ftp_server_config.h"
 
@@ -45,6 +46,22 @@ void setup() {
     } else {
         Serial.println("❌ ESP-NOW Peer add failed");
     }
+    
+    // Add esp8266_suvo as a peer for relay control
+    #if ESPNOW_SUVO_BROADCAST
+    Serial.println("📡 Using broadcast for esp8266_suvo relay commands");
+    #else
+    const uint8_t* suvoMac = getSuvoMacAddress();
+    if (espNowHandler.addPeer(suvoMac)) {
+        Serial.println("✅ ESP8266 Suvo Peer added successfully");
+        Serial.print("Suvo MAC: ");
+        Serial.printf("%02X:%02X:%02X:%02X:%02X:%02X\n", 
+                     suvoMac[0], suvoMac[1], suvoMac[2], 
+                     suvoMac[3], suvoMac[4], suvoMac[5]);
+    } else {
+        Serial.println("⚠️ ESP8266 Suvo Peer add failed (will use broadcast)");
+    }
+    #endif
     
     // Initialize WiFi for FTP server (STA mode)
     Serial.println("🌐 Initializing WiFi for FTP server...");
@@ -108,4 +125,62 @@ void loop() {
     
     // Small delay to prevent excessive CPU usage
     delay(10);
+}
+
+// --- Relay Control Functions ---
+
+/**
+ * @brief Turn on a relay for a specified duration
+ * @param relayIndex Relay index (0-7)
+ * @param durationMs Duration in milliseconds (0 = turn off)
+ * @return true if command was sent successfully
+ */
+bool setRelayDuration(uint8_t relayIndex, uint32_t durationMs) {
+    uint8_t command = (durationMs > 0) ? CMD_PULSE : CMD_OFF;
+    
+    #if ESPNOW_SUVO_BROADCAST
+    return espNowHandler.broadcastRelayCommand(relayIndex, durationMs, command);
+    #else
+    return espNowHandler.sendRelayCommand(relayIndex, durationMs, command, getSuvoMacAddress());
+    #endif
+}
+
+/**
+ * @brief Turn on a relay indefinitely
+ * @param relayIndex Relay index (0-7)
+ * @return true if command was sent successfully
+ */
+bool turnRelayOn(uint8_t relayIndex) {
+    #if ESPNOW_SUVO_BROADCAST
+    return espNowHandler.broadcastRelayCommand(relayIndex, 0, CMD_ON);
+    #else
+    return espNowHandler.sendRelayCommand(relayIndex, 0, CMD_ON, getSuvoMacAddress());
+    #endif
+}
+
+/**
+ * @brief Turn off a relay
+ * @param relayIndex Relay index (0-7)
+ * @return true if command was sent successfully
+ */
+bool turnRelayOff(uint8_t relayIndex) {
+    #if ESPNOW_SUVO_BROADCAST
+    return espNowHandler.broadcastRelayCommand(relayIndex, 0, CMD_OFF);
+    #else
+    return espNowHandler.sendRelayCommand(relayIndex, 0, CMD_OFF, getSuvoMacAddress());
+    #endif
+}
+
+/**
+ * @brief Control all relays
+ * @param command Command type (CMD_OFF, CMD_ON, CMD_PULSE)
+ * @param durationMs Duration in milliseconds (for PULSE)
+ * @return true if command was sent successfully
+ */
+bool controlAllRelays(uint8_t command, uint32_t durationMs = 0) {
+    #if ESPNOW_SUVO_BROADCAST
+    return espNowHandler.broadcastRelayCommand(RELAY_INDEX_ALL, durationMs, command);
+    #else
+    return espNowHandler.sendRelayCommand(RELAY_INDEX_ALL, durationMs, command, getSuvoMacAddress());
+    #endif
 }

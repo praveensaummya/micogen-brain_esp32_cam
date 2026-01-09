@@ -20,6 +20,17 @@ inline const uint8_t* getSenderMacAddress() {
     return SENDER_MAC_ARRAY;
 }
 
+// --- ESP8266 SUVO RELAY CONTROLLER MAC ADDRESS ---
+// MAC address of the esp8266_suvo relay controller
+// Replace with actual MAC address after first run (check serial output)
+#define ESPNOW_SUVO_BROADCAST true
+static const uint8_t SUVO_MAC_ARRAY[6] = {0x08, 0x3A, 0x8D, 0xD1, 0xB5, 0xB4};
+
+// Helper function to get esp8266_suvo MAC address pointer
+inline const uint8_t* getSuvoMacAddress() {
+    return SUVO_MAC_ARRAY;
+}
+
 // Maximum number of ESP-NOW peers
 #define ESPNOW_MAX_PEERS 20
 
