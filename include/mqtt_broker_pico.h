@@ -1,0 +1,110 @@
+#ifndef MQTT_BROKER_PICO_H
+#define MQTT_BROKER_PICO_H
+
+#include <Arduino.h>
+#include <PicoMQTT.h>
+#include "sensor_data.h"
+#include "mqtt_config.h"
+#include "config.h"
+#include "data_processor.h"
+
+/**
+ * @brief PicoMQTT-based MQTT Broker class for the main ESP32
+ * @details Manages MQTT broker functionality using PicoMQTT library for receiving sensor data
+ */
+class PicoMQTTBroker {
+private:
+    bool isInitialized;
+    bool isBrokerRunning;
+    unsigned long lastUpdateTime;
+    
+    // Connection settings
+    uint16_t brokerPort;
+    String clientId;
+    
+    // PicoMQTT server instance
+    PicoMQTT::ServerLocalSubscribe mqtt;
+    
+    // Data processor for handling received data
+    DataProcessor& dataProcessor;
+    
+    // Internal methods
+    void handleSensorData(const char* topic, const char* payload);
+    void handleSystemCommand(const char* topic, const char* payload);
+    bool publishRelayStatusInternal(const String& status);
+    
+public:
+    PicoMQTTBroker(DataProcessor& processor);
+    
+    /**
+     * @brief Initialize PicoMQTT broker
+     * @param brokerPort Port for MQTT broker
+     * @param clientId Client ID for this device
+     * @return true if initialization successful, false otherwise
+     */
+    bool initialize(uint16_t brokerPort = 1883, const String& clientId = MQTT_CLIENT_ID_MAIN);
+    
+    /**
+     * @brief Update PicoMQTT broker (handle connections, messages, etc.)
+     */
+    void update();
+    
+    /**
+     * @brief Check if PicoMQTT broker is running
+     * @return true if running, false otherwise
+     */
+    bool isRunning() const;
+    
+    /**
+     * @brief Get broker status string
+     * @return Status information string
+     */
+    String getStatusString() const;
+    
+    /**
+     * @brief Publish relay status to MQTT
+     * @param status Status message
+     * @return true if publish successful, false otherwise
+     */
+    bool publishRelayStatus(const String& status);
+    
+    /**
+     * @brief Publish relay status to MQTT (for external use)
+     * @param status Status message
+     * @return true if publish successful, false otherwise
+     */
+    bool publishRelayStatusExternal(const String& status);
+    
+    /**
+     * @brief Publish system status message
+     * @param status Status message
+     * @return true if publish successful, false otherwise
+     */
+    bool publishSystemStatus(const String& status);
+    
+    /**
+     * @brief Get the PicoMQTT server instance
+     * @return Reference to PicoMQTT::ServerLocalSubscribe
+     */
+    PicoMQTT::ServerLocalSubscribe& getServer();
+    
+    /**
+     * @brief Get the broker port
+     * @return Broker port number
+     */
+    uint16_t getBrokerPort() const;
+    
+    /**
+     * @brief Get the client ID
+     * @return Client ID string
+     */
+    String getClientId() const;
+    
+    /**
+     * @brief Get the last update time
+     * @return Last update timestamp
+     */
+    unsigned long getLastUpdateTime() const;
+};
+
+#endif // MQTT_BROKER_PICO_H

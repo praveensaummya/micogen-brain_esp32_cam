@@ -1,8 +1,8 @@
 #include "serial_handler.h"
 
-SerialHandler::SerialHandler(ESPNowHandler* espNow, DataProcessor* processor, 
+SerialHandler::SerialHandler(DataProcessor* processor,
                              sensor_data_t* data, bool* received, unsigned long* lastTime)
-    : espNowHandler(espNow), dataProcessor(processor), receivedData(data), 
+    : dataProcessor(processor), receivedData(data),
       dataReceived(received), lastDataTime(lastTime) {
 }
 
@@ -12,12 +12,9 @@ void SerialHandler::showWelcome() const {
 }
 
 void SerialHandler::showStatus() const {
-    if (!espNowHandler || !receivedData) return;
+    if (!receivedData) return;
     
-    Serial.println("=== ESP32 RECEIVER STATUS ===");
-    Serial.printf("MAC Address: %s\n", espNowHandler->getMacAddress().c_str());
-    Serial.printf("ESP-NOW Initialized: %s\n", espNowHandler->isReady() ? "Yes" : "No");
-    Serial.printf("Expected Data Size: %d bytes\n", espNowHandler->getExpectedDataSize());
+    Serial.println("=== SENSOR DATA RECEIVER STATUS ===");
     Serial.printf("Last Data Received: ");
     
     if (lastDataTime && *lastDataTime > 0) {
@@ -56,9 +53,6 @@ void SerialHandler::showHelp() const {
     Serial.println("Available Commands:");
     Serial.println("  status     - Show system status and latest data");
     Serial.println("  validate   - Show data validation report");
-    Serial.println("  peers      - List ESP-NOW configured peers");
-    Serial.println("  addpeer    - Add configured sender peer");
-    Serial.println("  verify     - Verify ESP-NOW interface is working");
     Serial.println("  test       - Test with sample data");
     Serial.println("  help       - Show this help");
     Serial.println("  clear      - Clear screen");
@@ -96,82 +90,6 @@ void SerialHandler::showTestData() {
     }
 }
 
-void SerialHandler::showPeers() const {
-    if (!espNowHandler) {
-        Serial.println("ERROR: ESP-NOW handler not available");
-        return;
-    }
-    
-    Serial.println("ESP-NOW Peer Configuration");
-    Serial.println("================================");
-    espNowHandler->listPeers();
-}
-
-void SerialHandler::addPeerManually() {
-    if (!espNowHandler) {
-        Serial.println("ERROR: ESP-NOW handler not available");
-        return;
-    }
-    
-    Serial.println("Manual Peer Addition");
-    Serial.println("========================");
-    
-#if ENABLE_ESPNOW_PEER
-    Serial.println("Adding configured sender peer...");
-    
-    // Check if ESP-NOW is ready
-    if (!espNowHandler->isReady()) {
-        Serial.println("ERROR: ESP-NOW not ready yet");
-        Serial.println("   Make sure the ESP32 has fully booted up");
-        Serial.println("   Try running 'addpeer' command again in 10 seconds");
-        return;
-    }
-    
-    if (espNowHandler->addPeer(getSenderMacAddress())) {
-        Serial.println("Sender peer added successfully");
-        Serial.printf("   MAC: %02X:%02X:%02X:%02X:%02X:%02X\n", 
-                     SENDER_MAC_ARRAY[0], SENDER_MAC_ARRAY[1], SENDER_MAC_ARRAY[2],
-                     SENDER_MAC_ARRAY[3], SENDER_MAC_ARRAY[4], SENDER_MAC_ARRAY[5]);
-        Serial.println("\nTIP: Use 'peers' command to verify the peer is configured");
-    } else {
-        Serial.println("ERROR: Failed to add sender peer");
-        Serial.println("\nTroubleshooting:");
-        Serial.println("   1. Wait 10 seconds and try 'addpeer' again");
-        Serial.println("   2. Check that ESP32 is fully booted up");
-        Serial.println("   3. Use 'verify' command to check ESP-NOW interface");
-        Serial.println("   4. Make sure no other ESP32 peers are interfering");
-    }
-#else
-    Serial.println("ERROR: Peer configuration is disabled");
-    Serial.println("   Set ENABLE_ESPNOW_PEER to true in config.h");
-#endif
-}
-
-void SerialHandler::verifyEspNow() {
-    if (!espNowHandler) {
-        Serial.println("ERROR: ESP-NOW handler not available");
-        return;
-    }
-    
-    Serial.println("ESP-NOW Interface Verification");
-    Serial.println("==================================");
-    
-    if (espNowHandler->verifyInterface()) {
-        Serial.println("\nInterface verification passed!");
-        Serial.println("   ESP-NOW is working correctly");
-        Serial.println("   You can now try 'addpeer' command");
-    } else {
-        Serial.println("\nInterface verification failed!");
-        Serial.println("   ESP-NOW has issues that need to be resolved");
-        Serial.println("\nTroubleshooting steps:");
-        Serial.println("   1. Reset the ESP32");
-        Serial.println("   2. Wait for full boot (15+ seconds)");
-        Serial.println("   3. Check for WiFi interference");
-        Serial.println("   4. Try 'verify' command again");
-    }
-    
-    Serial.println("\n" + espNowHandler->getStatusString());
-}
 
 bool SerialHandler::processCommands() {
     if (!Serial.available()) {
@@ -188,18 +106,6 @@ bool SerialHandler::processCommands() {
         showHelp();
     } else if (command == "test") {
         showTestData();
-    } else if (command == "peers") {
-        showPeers();
-    } else if (command == "addpeer") {
-        addPeerManually();
-    } else if (command == "verify") {
-        verifyEspNow();
-    } else if (command == "validate") {
-        if (receivedData && dataProcessor) {
-            Serial.println(dataProcessor->getValidationReport(*receivedData));
-        } else {
-            Serial.println("ERROR: No data available for validation");
-        }
     } else if (command == "clear") {
         Serial.write(27); // ESC
         Serial.print("[2J"); // Clear screen
@@ -215,26 +121,5 @@ bool SerialHandler::processCommands() {
 }
 
 void SerialHandler::checkDataTimeout() {
-    if (!lastDataTime || !espNowHandler) return;
-    
-    unsigned long currentTime = millis();
-    unsigned long timeSinceLastData = currentTime - *lastDataTime;
-    static unsigned long lastWarningTime = 0;
-    static bool hasShownWarning = false;
-    
-    if (timeSinceLastData > DATA_TIMEOUT_MS) {
-        // Show timeout warning only once every 30 seconds
-        if (currentTime - lastWarningTime > 30000) {
-            Serial.println("\nWARNING: No data received from ESP32 sender for over 1 minute");
-            Serial.println("   Please check sender is running and within range");
-            Serial.println("   Use 'peers' command to verify peer configuration");
-            Serial.println("   Use 'verify' command to check ESP-NOW status\n");
-            lastWarningTime = currentTime;
-            hasShownWarning = true;
-        }
-    } else {
-        // Reset warning state when data is received
-        hasShownWarning = false;
-        lastWarningTime = 0;
-    }
+    // Data timeout checking removed - not needed for MQTT operation
 }

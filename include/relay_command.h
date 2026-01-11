@@ -22,7 +22,7 @@ struct RelayCommand {
     uint32_t durationMs;  // Duration in milliseconds (0 = turn off)
     uint8_t command;      // 0=OFF, 1=ON, 2=PULSE
     uint8_t checksum;     // XOR checksum of previous fields
-};
+} __attribute__((packed));
 #pragma pack(pop)
 
 // Compile-time size check

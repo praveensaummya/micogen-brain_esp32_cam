@@ -3,7 +3,6 @@
 
 #include <Arduino.h>
 #include "sensor_data.h"
-#include "espnow_handler.h"
 #include "data_processor.h"
 
 /**
@@ -12,7 +11,6 @@
  */
 class SerialHandler {
 private:
-    ESPNowHandler* espNowHandler;
     DataProcessor* dataProcessor;
     sensor_data_t* receivedData;
     bool* dataReceived;
@@ -21,12 +19,9 @@ private:
     void showStatus() const;
     void showHelp() const;
     void showTestData();
-    void showPeers() const;
-    void addPeerManually();
-    void verifyEspNow();
     
 public:
-    SerialHandler(ESPNowHandler* espNow, DataProcessor* processor, 
+    SerialHandler(DataProcessor* processor,
                   sensor_data_t* data, bool* received, unsigned long* lastTime);
     
     /**

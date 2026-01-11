@@ -1,0 +1,256 @@
+#include "mqtt_broker_pico.h"
+#include <ArduinoJson.h>
+#include <time.h>
+
+PicoMQTTBroker::PicoMQTTBroker(DataProcessor& processor) 
+    : dataProcessor(processor), isInitialized(false), isBrokerRunning(false),
+      lastUpdateTime(0), brokerPort(1883), clientId(MQTT_CLIENT_ID_MAIN), 
+      mqtt() {
+}
+
+bool PicoMQTTBroker::initialize(uint16_t port, const String& id) {
+    if (isInitialized) {
+        return true;
+    }
+    
+    Serial.println("Initializing PicoMQTT Broker...");
+    
+    // Store settings
+    this->brokerPort = port;
+    this->clientId = id;
+    
+    // Configure WiFi mode for MQTT (AP mode for hosting broker)
+    // Note: Ensure this is compatible with other WiFi usage in the project
+    WiFi.mode(WIFI_AP_STA);
+    bool apStarted = WiFi.softAP(MQTT_BROKER_SSID, MQTT_BROKER_PASSWORD);
+    
+    if (!apStarted) {
+        Serial.println("❌ Failed to start WiFi AP");
+        return false;
+    }
+    
+    // Wait for AP to be ready
+    unsigned long startTime = millis();
+    while (millis() - startTime < 5000) {
+        if (WiFi.softAPIP() != IPAddress(0, 0, 0, 0)) {
+            break;
+        }
+        delay(100);
+    }
+    
+    Serial.printf("✅ WiFi AP ready: %s (SSID: %s)\n", 
+                  WiFi.softAPIP().toString().c_str(), MQTT_BROKER_SSID);
+    
+    // Set up PicoMQTT server
+    mqtt.begin();
+    
+    // Set up subscriptions with proper error handling
+    bool sub1 = mqtt.subscribe(MQTT_TOPIC_SENSORS_DATA, [this](const char* topic, const char* payload) {
+        handleSensorData(topic, payload);
+    });
+    
+    bool sub2 = mqtt.subscribe(MQTT_TOPIC_SYSTEM_COMMANDS, [this](const char* topic, const char* payload) {
+        handleSystemCommand(topic, payload);
+    });
+    
+    if (!sub1 || !sub2) {
+        Serial.println("❌ Failed to subscribe to topics");
+        return false;
+    }
+    
+    isInitialized = true;
+    isBrokerRunning = true;
+    lastUpdateTime = millis();
+    
+    Serial.println("✅ PicoMQTT Broker initialized successfully");
+    
+    // Publish initial system status
+    publishSystemStatus("broker_started");
+    
+    return true;
+}
+
+void PicoMQTTBroker::update() {
+    if (!isInitialized || !isBrokerRunning) {
+        return;
+    }
+
+    // Call PicoMQTT loop to handle connections and messages
+    mqtt.loop();
+
+    // Check for connection issues periodically
+    static unsigned long lastConnectionCheck = 0;
+    if (millis() - lastConnectionCheck > 5000) {
+        lastConnectionCheck = millis();
+        
+        // Check WiFi AP status
+        if (WiFi.softAPIP() == IPAddress(0, 0, 0, 0)) {
+            Serial.println("⚠️ WiFi AP connection lost, attempting to restart...");
+            bool apRestarted = WiFi.softAP(MQTT_BROKER_SSID, MQTT_BROKER_PASSWORD);
+            if (!apRestarted) {
+                Serial.println("❌ Failed to restart WiFi AP");
+                isBrokerRunning = false;
+                return;
+            }
+            Serial.println("✅ WiFi AP restarted successfully");
+        }
+    }
+
+    lastUpdateTime = millis();
+}
+
+bool PicoMQTTBroker::isRunning() const {
+    return isBrokerRunning && isInitialized;
+}
+
+String PicoMQTTBroker::getStatusString() const {
+    String status = "=== PicoMQTT Broker Status ===\n";
+    status += "Initialized: " + String(isInitialized ? "Yes" : "No") + "\n";
+    status += "Running: " + String(isBrokerRunning ? "Yes" : "No") + "\n";
+    status += "Client ID: " + clientId + "\n";
+    status += "Broker Port: " + String(brokerPort) + "\n";
+    status += "WiFi AP IP: " + WiFi.softAPIP().toString() + "\n";
+    status += "Last Update: " + String(lastUpdateTime) + "ms\n";
+    return status;
+}
+
+bool PicoMQTTBroker::publishRelayStatusInternal(const String& status) {
+    if (!isInitialized || !isBrokerRunning) {
+        return false;
+    }
+    
+    JsonDocument doc;
+    doc["status"] = status;
+    doc["client_id"] = clientId;
+    doc["timestamp"] = getMqttTimestamp();
+    
+    String payload;
+    serializeJson(doc, payload);
+    
+    // Publish using PicoMQTT
+    bool success = mqtt.publish(MQTT_TOPIC_RELAYS_STATUS, payload.c_str());
+    
+    if (success) {
+        Serial.println("Relay status published to MQTT");
+    } else {
+        Serial.println("Failed to publish relay status to MQTT");
+    }
+    
+    return success;
+}
+
+bool PicoMQTTBroker::publishRelayStatusExternal(const String& status) {
+    return publishRelayStatusInternal(status);
+}
+
+bool PicoMQTTBroker::publishSystemStatus(const String& status) {
+    if (!isInitialized || !isBrokerRunning) {
+        return false;
+    }
+    
+    JsonDocument doc;
+    doc["status"] = status;
+    doc["client_id"] = clientId;
+    doc["timestamp"] = getMqttTimestamp();
+    
+    String payload;
+    serializeJson(doc, payload);
+    
+    // Publish using PicoMQTT
+    bool success = mqtt.publish(MQTT_TOPIC_SYSTEM_STATUS, payload.c_str());
+    
+    if (success) {
+        Serial.println("System status published to MQTT");
+    } else {
+        Serial.println("Failed to publish system status to MQTT");
+    }
+    
+    return success;
+}
+
+PicoMQTT::ServerLocalSubscribe& PicoMQTTBroker::getServer() {
+    return mqtt;
+}
+
+uint16_t PicoMQTTBroker::getBrokerPort() const {
+    return brokerPort;
+}
+
+String PicoMQTTBroker::getClientId() const {
+    return clientId;
+}
+
+unsigned long PicoMQTTBroker::getLastUpdateTime() const {
+    return lastUpdateTime;
+}
+
+void PicoMQTTBroker::handleSensorData(const char* topic, const char* payload) {
+    Serial.printf("📡 Received sensor data on topic: %s\n", topic);
+    Serial.printf("📦 Payload size: %d bytes\n", strlen(payload));
+    
+    // Parse JSON payload
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, payload);
+    
+    if (error) {
+        Serial.printf("❌ Failed to parse sensor data JSON: %s\n", error.c_str());
+        return;
+    }
+    
+    // Extract sensor data
+    sensor_data_t sensorData;
+    sensorData.timestamp = doc["timestamp"].as<unsigned long>();
+    sensorData.aht21_temperature = doc["aht21"]["temperature"].as<float>();
+    sensorData.aht21_humidity = doc["aht21"]["humidity"].as<float>();
+    sensorData.aht21_valid = doc["aht21"]["valid"].as<bool>();
+    sensorData.dht22_temperature = doc["dht22"]["temperature"].as<float>();
+    sensorData.dht22_humidity = doc["dht22"]["humidity"].as<float>();
+    sensorData.dht22_valid = doc["dht22"]["valid"].as<bool>();
+    sensorData.soil_moisture = doc["soil_moisture"].as<float>();
+    sensorData.ds18b20_temp = doc["ds18b20_temp"].as<float>();
+    sensorData.ens_tvoc = doc["ens"]["tvoc"].as<uint16_t>();
+    sensorData.ens_eco2 = doc["ens"]["eco2"].as<uint16_t>();
+    sensorData.ens_aqi = doc["ens"]["aqi"].as<uint8_t>();
+    sensorData.ldr_light_percentage = doc["ldr"]["light_percentage"].as<float>();
+    sensorData.ldr_raw_value = doc["ldr"]["raw_value"].as<int>();
+    sensorData.ldr_digital_value = doc["ldr"]["digital_value"].as<int>();
+    strcpy(sensorData.status, doc["status"].as<const char*>());
+    
+    // Process the sensor data
+    dataProcessor.processData(sensorData);
+    
+    // Log received data
+    Serial.printf("Processed sensor data - Temp: %.1f°C, Humidity: %.1f%%, Soil: %.1f%%\n",
+                  sensorData.aht21_temperature, sensorData.aht21_humidity, sensorData.soil_moisture);
+}
+
+void PicoMQTTBroker::handleSystemCommand(const char* topic, const char* payload) {
+    Serial.printf("📡 Received system command on topic: %s\n", topic);
+    Serial.printf("📦 Command payload: %s\n", payload);
+    
+    // Parse command
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, payload);
+    
+    if (error) {
+        Serial.printf("❌ Failed to parse system command JSON: %s\n", error.c_str());
+        return;
+    }
+    
+    String command = doc["command"].as<String>();
+    
+    // Handle different commands
+    if (command == "status_request") {
+        publishSystemStatus("status_response");
+    } else if (command == "relay_control") {
+        // Handle relay control commands
+        String relayId = doc["relay_id"].as<String>();
+        String action = doc["action"].as<String>();
+        
+        Serial.printf("Relay control command: %s -> %s\n", relayId.c_str(), action.c_str());
+        
+        // Process relay control (this would integrate with your relay system)
+        // For now, just publish status
+        publishRelayStatusInternal("relay_controlled");
+    }
+}

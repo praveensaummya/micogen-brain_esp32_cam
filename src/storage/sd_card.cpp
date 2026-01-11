@@ -3,7 +3,7 @@
 #include "WiFi.h"
 #include "time.h"
 #include "sensor_data.h"
-#include "wifi_config.h"
+#include "mqtt_config.h"
 #include "wifi_ap_config.h"
 
 // NTP Configuration
@@ -401,16 +401,16 @@ void forceFlushBuffer() {
     }
 }
 
-// Function to initialize WiFi after ESP-NOW is set up
+// Function to initialize WiFi
 void initWiFiAfterESPNOW() {
     initWiFiForSDCard();
 }
 
-// Function to sync WiFi channel with ESP-NOW (call this after ESP-NOW init)
+// Function to sync WiFi channel (call this after WiFi init)
 bool syncWiFiChannelWithESPNOW() {
     if (WiFi.status() == WL_CONNECTED) {
-        // ESP-NOW uses the same channel as WiFi STA mode
-        // This is automatic when both are initialized properly
+        // WiFi channel synchronization
+        // This is automatic when WiFi is properly initialized
         return true;
     }
     return false;
