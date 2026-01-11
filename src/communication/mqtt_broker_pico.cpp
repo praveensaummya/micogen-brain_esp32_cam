@@ -188,6 +188,9 @@ void PicoMQTTBroker::handleSensorData(const char* topic, const char* payload) {
     Serial.printf("📡 Received sensor data on topic: %s\n", topic);
     Serial.printf("📦 Payload size: %d bytes\n", strlen(payload));
     
+    // Update last receive time
+    lastReceiveTime = millis();
+    
     // Parse JSON payload
     JsonDocument doc;
     DeserializationError error = deserializeJson(doc, payload);

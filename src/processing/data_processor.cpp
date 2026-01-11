@@ -1,4 +1,5 @@
 #include "data_processor.h"
+#include "sd_card.h"
 
 DataProcessor::DataProcessor() : growingConditionsScore(0.0f) {
 }
@@ -31,6 +32,9 @@ bool DataProcessor::processData(const sensor_data_t& data) {
     growingConditionsScore = calculateGrowingConditionsScore(data);
     
     Serial.printf("Growing Conditions Score: %.0f/100\n", growingConditionsScore);
+    
+    // Save data to SD card
+    saveDataToSD(data);
     
     return true;
 }

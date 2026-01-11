@@ -17,6 +17,7 @@ private:
     bool isInitialized;
     bool isBrokerRunning;
     unsigned long lastUpdateTime;
+    unsigned long lastReceiveTime;
     
     // Connection settings
     uint16_t brokerPort;

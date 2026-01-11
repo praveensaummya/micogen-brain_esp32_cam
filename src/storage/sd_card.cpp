@@ -310,11 +310,7 @@ String getSDCardInfo() {
 void saveDataToSD(sensor_data_t receivedData) {
     unsigned long currentTime = millis();
     
-    // Check if it's time to collect data
-    if (currentTime - lastCollectionTime < COLLECTION_INTERVAL_MS) {
-        return; // Not time yet
-    }
-    
+    // Always save data immediately when received from MQTT broker
     lastCollectionTime = currentTime;
     
     // Check SD card space before writing
