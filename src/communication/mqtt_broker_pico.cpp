@@ -222,6 +222,14 @@ void PicoMQTTBroker::handleSensorData(const char* topic, const char* payload) {
     // Log received data
     Serial.printf("Processed sensor data - Temp: %.1f°C, Humidity: %.1f%%, Soil: %.1f%%\n",
                   sensorData.aht21_temperature, sensorData.aht21_humidity, sensorData.soil_moisture);
+    Serial.printf("DHT22: Temp: %.1f°C, Humidity: %.1f%%\n",
+                  sensorData.dht22_temperature, sensorData.dht22_humidity);
+    Serial.printf("DS18B20: Temp: %.1f°C\n", sensorData.ds18b20_temp);
+    Serial.printf("ENS160: TVOC: %d, eCO2: %d, AQI: %d\n",
+                  sensorData.ens_tvoc, sensorData.ens_eco2, sensorData.ens_aqi);
+    Serial.printf("LDR: Light: %.1f%%, Raw: %d, Digital: %d\n",
+                  sensorData.ldr_light_percentage, sensorData.ldr_raw_value, sensorData.ldr_digital_value);
+    Serial.printf("Status: %s\n", sensorData.status);
 }
 
 void PicoMQTTBroker::handleSystemCommand(const char* topic, const char* payload) {
