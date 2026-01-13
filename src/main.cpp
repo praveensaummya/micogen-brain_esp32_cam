@@ -127,8 +127,11 @@ void loop() {
  */
 bool setRelayDuration(uint8_t relayIndex, uint32_t durationMs) {
     uint8_t command = (durationMs > 0) ? CMD_PULSE : CMD_OFF;
+
+    Serial.printf("🔧 Relay control: index=%u, duration=%ums, cmd=%u\n", relayIndex, durationMs, command);
     
-    return mqttBroker.publishRelayStatusExternal(String("relay_") + relayIndex + "_pulsed_" + durationMs);
+    // Publish to the correct CONTROL topic so ESP8266 client receives it
+    return mqttBroker.publishRelayCommand(relayIndex, durationMs, command);
 }
 
 /**
@@ -137,7 +140,8 @@ bool setRelayDuration(uint8_t relayIndex, uint32_t durationMs) {
  * @return true if command was sent successfully
  */
 bool turnRelayOn(uint8_t relayIndex) {
-    return mqttBroker.publishRelayStatusExternal(String("relay_") + relayIndex + "_turned_on");
+    Serial.printf("🔧 Turning relay %u ON\n", relayIndex);
+    return mqttBroker.publishRelayCommand(relayIndex, 0, CMD_ON);
 }
 
 /**
@@ -146,7 +150,8 @@ bool turnRelayOn(uint8_t relayIndex) {
  * @return true if command was sent successfully
  */
 bool turnRelayOff(uint8_t relayIndex) {
-    return mqttBroker.publishRelayStatusExternal(String("relay_") + relayIndex + "_turned_off");
+    Serial.printf("🔧 Turning relay %u OFF\n", relayIndex);
+    return mqttBroker.publishRelayCommand(relayIndex, 0, CMD_OFF);
 }
 
 /**
@@ -156,12 +161,10 @@ bool turnRelayOff(uint8_t relayIndex) {
  * @return true if command was sent successfully
  */
 bool controlAllRelays(uint8_t command, uint32_t durationMs) {
-    String status = "all_relays_";
-    if (command == CMD_ON) status += "turned_on";
-    else if (command == CMD_OFF) status += "turned_off";
-    else if (command == CMD_PULSE) status += "pulsed_" + String(durationMs);
+    Serial.printf("🔧 Controlling ALL relays with command %u, duration %ums\n", command, durationMs);
     
-    return mqttBroker.publishRelayStatusExternal(status);
+    // Use RELAY_INDEX_ALL (255) to control all relays
+    return mqttBroker.publishRelayCommand(RELAY_INDEX_ALL, durationMs, command);
 }
 
 /**

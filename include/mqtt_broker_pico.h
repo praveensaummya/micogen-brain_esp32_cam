@@ -75,6 +75,15 @@ public:
      * @return true if publish successful, false otherwise
      */
     bool publishRelayStatusExternal(const String& status);
+
+    /**
+     * @brief Publish relay command to MQTT control topic
+     * @param relayIndex Relay index (0-7) or 255 for all
+     * @param durationMs Duration in milliseconds (0 = turn off)
+     * @param command Command type (CMD_OFF, CMD_ON, CMD_PULSE)
+     * @return true if publish successful, false otherwise
+     */
+    bool publishRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command);
     
     /**
      * @brief Publish system status message

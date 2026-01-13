@@ -143,6 +143,34 @@ bool PicoMQTTBroker::publishRelayStatusExternal(const String& status) {
     return publishRelayStatusInternal(status);
 }
 
+bool PicoMQTTBroker::publishRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command) {
+    if (!isInitialized || !isBrokerRunning) {
+        return false;
+    }
+
+    // Create relay command JSON (same format as ESP8266 client expects)
+    JsonDocument doc;
+    doc["relay_index"] = relayIndex;
+    doc["duration_ms"] = durationMs;
+    doc["command"] = command;
+    doc["timestamp"] = getMqttTimestamp();
+
+    String payload;
+    serializeJson(doc, payload);
+
+    // Publish to the CONTROL topic (where ESP8266 client is subscribed)
+    bool success = mqtt.publish(MQTT_TOPIC_RELAYS_CONTROL, payload.c_str());
+
+    if (success) {
+        Serial.printf("✅ Relay command published to MQTT control topic: index=%u, duration=%ums, cmd=%u\n",
+                     relayIndex, durationMs, command);
+    } else {
+        Serial.println("❌ Failed to publish relay command to MQTT control topic");
+    }
+
+    return success;
+}
+
 bool PicoMQTTBroker::publishSystemStatus(const String& status) {
     if (!isInitialized || !isBrokerRunning) {
         return false;
