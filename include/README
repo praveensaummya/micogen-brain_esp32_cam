@@ -1,37 +1,50 @@
+# ESP32 Brain Camera Project - Header Files
 
-This directory is intended for project header files.
+This directory contains header files for the ESP32 Brain Camera + MQTT Broker System.
 
-A header file is a file containing C declarations and macro definitions
-to be shared between several project source files. You request the use of a
-header file in your project source file (C, C++, etc) located in `src` folder
-by including it, with the C preprocessing directive `#include'.
+## Header Files
 
-```src/main.c
+| File | Description |
+|------|-------------|
+| [config.h](config.h) | Main configuration constants |
+| [mqtt_config.h](mqtt_config.h) | MQTT broker and topic configuration |
+| [mqtt_broker_pico.h](mqtt_broker_pico.h) | PicoMQTT broker class declaration |
+| [sensor_data.h](sensor_data.h) | Sensor data structure definitions |
+| [sd_card.h](sd_card.h) | SD card operations interface |
+| [relay_command.h](relay_command.h) | Relay control command structures |
+| [data_processor.h](data_processor.h) | Data processing class declaration |
+| [serial_handler.h](serial_handler.h) | Serial command handler interface |
+| [wifi_ap_config.h](wifi_ap_config.h) | WiFi AP and STA configuration |
+| [ESP32FtpServer_MMC.h](ESP32FtpServer_MMC.h) | FTP server class declaration |
+| [ftp_server_config.h](ftp_server_config.h) | FTP server settings |
 
-#include "header.h"
+## Key Structures
 
-int main (void)
-{
- ...
-}
+### sensor_data_t
+
+Complete sensor data structure including:
+- AHT21 temperature and humidity
+- DHT22 temperature and humidity
+- Soil moisture
+- DS18B20 temperature
+- ENS160 air quality (TVOC, eCO2, AQI)
+- LDR light sensor (percentage, raw, digital)
+
+### RelayCommand
+
+Packed structure for relay control:
+- Magic byte validation (0xAB)
+- Relay index (0-7 or 255 for all)
+- Duration in milliseconds
+- Command type (ON, OFF, PULSE)
+- XOR checksum for validation
+
+## Usage
+
+Include headers in your source files:
+
+```cpp
+#include "sensor_data.h"
+#include "mqtt_broker_pico.h"
+#include "data_processor.h"
 ```
-
-Including a header file produces the same results as copying the header file
-into each source file that needs it. Such copying would be time-consuming
-and error-prone. With a header file, the related declarations appear
-in only one place. If they need to be changed, they can be changed in one
-place, and programs that include the header file will automatically use the
-new version when next recompiled. The header file eliminates the labor of
-finding and changing all the copies as well as the risk that a failure to
-find one copy will result in inconsistencies within a program.
-
-In C, the convention is to give header files names that end with `.h'.
-
-Read more about using header files in official GCC documentation:
-
-* Include Syntax
-* Include Operation
-* Once-Only Headers
-* Computed Includes
-
-https://gcc.gnu.org/onlinedocs/cpp/Header-Files.html
