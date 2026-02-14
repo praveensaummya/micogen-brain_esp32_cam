@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <time.h>
 #include "sensor_data.h"
 #include "sd_card.h"
 #include "mqtt_broker_pico.h"
@@ -13,6 +14,13 @@
 static sensor_data_t receivedData;
 static bool dataReceived = false;
 static unsigned long lastReceiveTime = 0;
+
+// Time sync variables
+static bool ntpTimeSynced = false;
+static unsigned long lastNtpSyncAttempt = 0;
+static unsigned long lastTimePublish = 0;
+static const unsigned long NTP_SYNC_INTERVAL = 3600000; // 1 hour
+static const unsigned long TIME_PUBLISH_INTERVAL = 60000; // 1 minute
 
 // Data processor instance
 static DataProcessor dataProcessor;
@@ -29,6 +37,12 @@ bool setRelayDuration(uint8_t relayIndex, uint32_t durationMs);
 bool turnRelayOn(uint8_t relayIndex);
 bool turnRelayOff(uint8_t relayIndex);
 bool controlAllRelays(uint8_t command, uint32_t durationMs = 0);
+
+// Forward declarations for time functions
+void initNtpTime();
+bool syncNtpTime();
+void handleTimeSyncToEsp8266();
+void onStoredTimeReceived(uint32_t unixTime);
 
 void setup() {
     // Initialize Serial
@@ -62,6 +76,13 @@ void setup() {
     
     ftpServer.begin(FTP_USERNAME, FTP_PASSWORD);
     
+    // Initialize NTP time
+    Serial.println("🕐 Initializing NTP time sync...");
+    initNtpTime();
+    
+    // Set stored time callback for fallback time from ESP8266
+    mqttBroker.setStoredTimeCallback(onStoredTimeReceived);
+    
     Serial.println("=== SYSTEM INITIALIZATION COMPLETE ===");
     Serial.println("✅ MQTT: Sensor data collection");
     Serial.println("✅ SD Card: Logging to rotating CSV files");
@@ -83,6 +104,9 @@ void loop() {
     #if FTP_SERVER_ENABLED
     ftpServer.handleFTP();
     #endif
+    
+    // Handle time sync - try NTP first, fallback to ESP8266 RTC
+    handleTimeSyncToEsp8266();
     
     // Periodic system status check (every 30 seconds)
     static unsigned long lastStatusCheck = 0;
@@ -278,5 +302,107 @@ void handleSerialCommands() {
         } else {
             Serial.println("❌ Unknown command. Type HELP for available commands.");
         }
+    }
+}
+
+// --- Time Functions ---
+
+/**
+ * @brief Initialize NTP time configuration (uses existing WiFi/NTP from sd_card.cpp)
+ */
+void initNtpTime() {
+    Serial.println("Using NTP time from WiFi connection...");
+    
+    // NTP is already configured in sd_card.cpp via initTime()
+    // Check if we have valid time
+    struct tm timeinfo;
+    if (getLocalTime(&timeinfo)) {
+        ntpTimeSynced = true;
+        char timeString[64];
+        strftime(timeString, sizeof(timeString), "%Y-%m-%d %H:%M:%S", &timeinfo);
+        Serial.printf("✅ NTP Time available: %s\n", timeString);
+    } else {
+        Serial.println("⚠️  NTP time not available, will use ESP8266 RTC fallback");
+        ntpTimeSynced = false;
+    }
+}
+
+/**
+ * @brief Attempt to sync time from NTP server
+ * @return true if sync successful
+ */
+bool syncNtpTime() {
+    struct tm timeinfo;
+    
+    if (!getLocalTime(&timeinfo)) {
+        Serial.println("❌ Failed to obtain NTP time");
+        return false;
+    }
+    
+    char timeString[64];
+    strftime(timeString, sizeof(timeString), "%Y-%m-%d %H:%M:%S", &timeinfo);
+    Serial.printf("✅ NTP Time: %s\n", timeString);
+    
+    lastNtpSyncAttempt = millis();
+    ntpTimeSynced = true;
+    return true;
+}
+
+/**
+ * @brief Handle time sync to ESP8266 - tries NTP first, falls back to RTC if NTP fails
+ */
+void handleTimeSyncToEsp8266() {
+    unsigned long currentMillis = millis();
+    
+    // Try to sync NTP time periodically
+    if (!ntpTimeSynced || (currentMillis - lastNtpSyncAttempt > NTP_SYNC_INTERVAL)) {
+        if (syncNtpTime()) {
+            ntpTimeSynced = true;
+            Serial.println("✅ NTP time synced, publishing to ESP8266...");
+        } else {
+            ntpTimeSynced = false;
+            Serial.println("⚠️  NTP sync failed, will request time from ESP8266 RTC...");
+            
+            // Request time from ESP8266 RTC as fallback
+            if (mqttBroker.isRunning()) {
+                mqttBroker.requestTimeFromRTC();
+            }
+        }
+    }
+    
+    // Publish time to ESP8266 periodically if NTP is available
+    if (ntpTimeSynced && mqttBroker.isRunning() && 
+        (currentMillis - lastTimePublish > TIME_PUBLISH_INTERVAL)) {
+        
+        time_t now;
+        time(&now);
+        uint32_t unixTime = static_cast<uint32_t>(now);
+        
+        if (mqttBroker.publishTimeSync(unixTime)) {
+            lastTimePublish = currentMillis;
+            Serial.printf("📤 Published time to ESP8266: %lu\n", unixTime);
+        }
+    }
+}
+
+/**
+ * @brief Callback when stored time is received from ESP8266
+ * @param unixTime Unix timestamp from ESP8266 RTC
+ */
+void onStoredTimeReceived(uint32_t unixTime) {
+    Serial.printf("📥 Received stored time from ESP8266: %lu\n", unixTime);
+    
+    // Update system time with the received RTC time
+    time_t receivedTime = static_cast<time_t>(unixTime);
+    struct tm timeinfo;
+    
+    if (localtime_r(&receivedTime, &timeinfo)) {
+        // Set the system time
+        timeval tv = {receivedTime, 0};
+        settimeofday(&tv, nullptr);
+        
+        char timeString[64];
+        strftime(timeString, sizeof(timeString), "%Y-%m-%d %H:%M:%S", &timeinfo);
+        Serial.printf("✅ System time updated from ESP8266 RTC: %s\n", timeString);
     }
 }

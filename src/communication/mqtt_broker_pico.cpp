@@ -5,7 +5,8 @@
 PicoMQTTBroker::PicoMQTTBroker(DataProcessor& processor) 
     : dataProcessor(processor), isInitialized(false), isBrokerRunning(false),
       lastUpdateTime(0), brokerPort(1883), clientId(MQTT_CLIENT_ID_MAIN), 
-      mqtt() {
+      mqtt(), ntpTimeAvailable(false), lastNtpSyncTime(0), storedRtcTime(0),
+      storedTimeCallback(nullptr) {
 }
 
 bool PicoMQTTBroker::initialize(uint16_t port, const String& id) {
@@ -53,7 +54,12 @@ bool PicoMQTTBroker::initialize(uint16_t port, const String& id) {
         handleSystemCommand(topic, payload);
     });
     
-    if (!sub1 || !sub2) {
+    // Subscribe to stored time from ESP8266 RTC (for fallback when NTP not available)
+    bool sub3 = mqtt.subscribe(MQTT_TOPIC_TIME_STORED, [this](const char* topic, const char* payload) {
+        handleStoredTime(topic, payload);
+    });
+    
+    if (!sub1 || !sub2 || !sub3) {
         Serial.println("❌ Failed to subscribe to topics");
         return false;
     }
@@ -292,4 +298,103 @@ void PicoMQTTBroker::handleSystemCommand(const char* topic, const char* payload)
         // For now, just publish status
         publishRelayStatusInternal("relay_controlled");
     }
+}
+
+void PicoMQTTBroker::handleStoredTime(const char* topic, const char* payload) {
+    Serial.printf("📡 Received stored time from ESP8266 on topic: %s\n", topic);
+    Serial.printf("📦 Payload: %s\n", payload);
+    
+    // Parse JSON payload
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, payload);
+    
+    if (error) {
+        Serial.printf("❌ Failed to parse stored time JSON: %s\n", error.c_str());
+        return;
+    }
+    
+    // Extract unix_time field
+    if (doc.containsKey("unix_time")) {
+        storedRtcTime = doc["unix_time"].as<uint32_t>();
+        Serial.printf("✅ Stored RTC time received: %lu\n", storedRtcTime);
+        
+        // Call the callback if set
+        if (storedTimeCallback) {
+            storedTimeCallback(storedRtcTime);
+        }
+    } else {
+        Serial.println("❌ No 'unix_time' field in stored time message");
+    }
+}
+
+bool PicoMQTTBroker::publishTimeSync(uint32_t unixTime) {
+    if (!isInitialized || !isBrokerRunning) {
+        return false;
+    }
+    
+    // Create time sync JSON
+    JsonDocument doc;
+    doc["unix_time"] = unixTime;
+    doc["source"] = "ntp";
+    doc["timestamp"] = getMqttTimestamp();
+    
+    String payload;
+    serializeJson(doc, payload);
+    
+    // Publish to the TIME SYNC topic (where ESP8266 client receives time)
+    bool success = mqtt.publish(MQTT_TOPIC_TIME_SYNC, payload.c_str());
+    
+    if (success) {
+        Serial.printf("✅ Time sync published to MQTT: %lu\n", unixTime);
+    } else {
+        Serial.println("❌ Failed to publish time sync to MQTT");
+    }
+    
+    return success;
+}
+
+bool PicoMQTTBroker::requestTimeFromRTC() {
+    if (!isInitialized || !isBrokerRunning) {
+        return false;
+    }
+    
+    // Create time request JSON
+    JsonDocument doc;
+    doc["request"] = true;
+    doc["timestamp"] = getMqttTimestamp();
+    
+    String payload;
+    serializeJson(doc, payload);
+    
+    // Publish to the TIME REQUEST topic
+    bool success = mqtt.publish(MQTT_TOPIC_TIME_REQUEST, payload.c_str());
+    
+    if (success) {
+        Serial.println("✅ Time request published to MQTT (requesting RTC time from ESP8266)");
+    } else {
+        Serial.println("❌ Failed to publish time request to MQTT");
+    }
+    
+    return success;
+}
+
+bool PicoMQTTBroker::isNtpTimeAvailable() const {
+    return ntpTimeAvailable;
+}
+
+uint32_t PicoMQTTBroker::getCurrentUnixTime() const {
+    time_t now;
+    if (ntpTimeAvailable && time(&now) > 0) {
+        return static_cast<uint32_t>(now);
+    }
+    // Fallback to stored RTC time if available
+    if (storedRtcTime > 0) {
+        return storedRtcTime;
+    }
+    // Last resort: return 0
+    return 0;
+}
+
+void PicoMQTTBroker::setStoredTimeCallback(void (*callback)(uint32_t unixTime)) {
+    storedTimeCallback = callback;
 }

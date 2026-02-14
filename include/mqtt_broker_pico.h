@@ -29,9 +29,16 @@ private:
     // Data processor for handling received data
     DataProcessor& dataProcessor;
     
+    // Time handling
+    bool ntpTimeAvailable;
+    uint32_t lastNtpSyncTime;
+    uint32_t storedRtcTime;
+    void (*storedTimeCallback)(uint32_t unixTime);
+    
     // Internal methods
     void handleSensorData(const char* topic, const char* payload);
     void handleSystemCommand(const char* topic, const char* payload);
+    void handleStoredTime(const char* topic, const char* payload);
     bool publishRelayStatusInternal(const String& status);
     
 public:
@@ -115,6 +122,37 @@ public:
      * @return Last update timestamp
      */
     unsigned long getLastUpdateTime() const;
+    
+    /**
+     * @brief Publish time sync to MQTT (for ESP8266 RTC)
+     * @param unixTime Unix timestamp to sync
+     * @return true if publish successful, false otherwise
+     */
+    bool publishTimeSync(uint32_t unixTime);
+    
+    /**
+     * @brief Request time from ESP8266 RTC
+     * @return true if request published successfully
+     */
+    bool requestTimeFromRTC();
+    
+    /**
+     * @brief Check if NTP time is available
+     * @return true if NTP time is synced
+     */
+    bool isNtpTimeAvailable() const;
+    
+    /**
+     * @brief Get the current time as Unix timestamp
+     * @return Unix timestamp (from NTP or fallback)
+     */
+    uint32_t getCurrentUnixTime() const;
+    
+    /**
+     * @brief Set callback for stored time received from ESP8266
+     * @param callback Function to call when stored time is received
+     */
+    void setStoredTimeCallback(void (*callback)(uint32_t unixTime));
 };
 
 #endif // MQTT_BROKER_PICO_H

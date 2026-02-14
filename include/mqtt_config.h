@@ -61,6 +61,12 @@ const float OPTIMAL_SOIL_MAX = 70.0;
 #define MQTT_TOPIC_RELAYS_CONTROL "mushroom_farm/relays/control"
 #define MQTT_TOPIC_RELAYS_STATUS "mushroom_farm/relays/status"
 
+// Time sync topic
+#define MQTT_TOPIC_TIME_SYNC "mushroom_farm/time/sync"
+#define MQTT_TOPIC_TIME_REQUEST "mushroom_farm/time/request"
+#define MQTT_TOPIC_TIME_CURRENT "mushroom_farm/time/current"
+#define MQTT_TOPIC_TIME_STORED "mushroom_farm/time/stored"
+
 // System topics
 #define MQTT_TOPIC_SYSTEM_STATUS "mushroom_farm/system/status"
 #define MQTT_TOPIC_SYSTEM_COMMANDS "mushroom_farm/system/commands"
