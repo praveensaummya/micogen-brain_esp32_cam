@@ -38,6 +38,9 @@ bool turnRelayOn(uint8_t relayIndex);
 bool turnRelayOff(uint8_t relayIndex);
 bool controlAllRelays(uint8_t command, uint32_t durationMs = 0);
 
+// Forward declarations for fan control functions
+bool setFanSpeed(uint8_t fanIndex, uint8_t speed);
+
 // Forward declarations for time functions
 void initNtpTime();
 bool syncNtpTime();
@@ -192,6 +195,17 @@ bool controlAllRelays(uint8_t command, uint32_t durationMs) {
 }
 
 /**
+ * @brief Set fan speed via MQTT to ESP8266
+ * @param fanIndex Fan index (1, 2) or 255 for all fans
+ * @param speed Speed percentage (0-100)
+ * @return true if command was sent successfully
+ */
+bool setFanSpeed(uint8_t fanIndex, uint8_t speed) {
+    Serial.printf("🔧 Fan control: index=%u, speed=%u%%\n", fanIndex, speed);
+    return mqttBroker.publishFanCommand(fanIndex, speed);
+}
+
+/**
  * @brief Parse and execute serial commands for relay control
  * Supported commands:
  *   RELAY ON <0-7>      - Turn on a specific relay
@@ -199,6 +213,7 @@ bool controlAllRelays(uint8_t command, uint32_t durationMs) {
  *   RELAY PULSE <0-7> <ms> - Pulse a relay for a duration
  *   RELAY ALL ON        - Turn on all relays
  *   RELAY ALL OFF       - Turn off all relays
+ *   FAN <1,2,255> <0-100> - Set fan speed (1=Fan1, 2=Fan2, 255=Both)
  *   STATUS              - Show system status
  *   HELP                - Show available commands
  */
@@ -297,8 +312,34 @@ void handleSerialCommands() {
             Serial.println("  RELAY PULSE <0-7> <ms>- Pulse a relay for duration");
             Serial.println("  RELAY ALL ON          - Turn on all relays");
             Serial.println("  RELAY ALL OFF         - Turn off all relays");
+            Serial.println("  FAN <1,2,255> <0-100>  - Set fan speed (1/2/255)");
             Serial.println("  STATUS                - Show system status");
             Serial.println("  HELP                  - Show this help");
+        } else if (command.startsWith("FAN")) {
+            // Parse FAN commands: FAN <fan> <speed>
+            String args = command.substring(3);
+            args.trim();
+            
+            int spacePos = args.indexOf(' ');
+            if (spacePos > 0) {
+                String fanStr = args.substring(0, spacePos);
+                String speedStr = args.substring(spacePos + 1);
+                
+                int fanNum = fanStr.toInt();
+                int speed = speedStr.toInt();
+                
+                if ((fanNum == 1 || fanNum == 2 || fanNum == 255) && speed >= 0 && speed <= 100) {
+                    if (setFanSpeed(fanNum, speed)) {
+                        Serial.printf("✅ Fan %d set to %d%%\n", fanNum, speed);
+                    } else {
+                        Serial.println("❌ Failed to set fan speed");
+                    }
+                } else {
+                    Serial.println("❌ Invalid fan parameters. Usage: FAN <1,2,255> <0-100>");
+                }
+            } else {
+                Serial.println("❌ Usage: FAN <1,2,255> <0-100>");
+            }
         } else {
             Serial.println("❌ Unknown command. Type HELP for available commands.");
         }

@@ -39,6 +39,7 @@ private:
     void handleSensorData(const char* topic, const char* payload);
     void handleSystemCommand(const char* topic, const char* payload);
     void handleStoredTime(const char* topic, const char* payload);
+    void handleFanStatus(const char* topic, const char* payload);
     bool publishRelayStatusInternal(const String& status);
     
 public:
@@ -91,6 +92,14 @@ public:
      * @return true if publish successful, false otherwise
      */
     bool publishRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command);
+    
+    /**
+     * @brief Publish fan command to MQTT (for ESP8266 fan controller)
+     * @param fanIndex Fan index (1, 2) or 255 for all fans
+     * @param speed Speed percentage (0-100)
+     * @return true if publish successful, false otherwise
+     */
+    bool publishFanCommand(uint8_t fanIndex, uint8_t speed);
     
     /**
      * @brief Publish system status message

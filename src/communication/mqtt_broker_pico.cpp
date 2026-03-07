@@ -59,7 +59,12 @@ bool PicoMQTTBroker::initialize(uint16_t port, const String& id) {
         handleStoredTime(topic, payload);
     });
     
-    if (!sub1 || !sub2 || !sub3) {
+    // Subscribe to fan status from ESP8266 fan controller
+    bool sub4 = mqtt.subscribe(MQTT_TOPIC_FAN_STATUS, [this](const char* topic, const char* payload) {
+        handleFanStatus(topic, payload);
+    });
+    
+    if (!sub1 || !sub2 || !sub3 || !sub4) {
         Serial.println("❌ Failed to subscribe to topics");
         return false;
     }
@@ -177,6 +182,31 @@ bool PicoMQTTBroker::publishRelayCommand(uint8_t relayIndex, uint32_t durationMs
     return success;
 }
 
+bool PicoMQTTBroker::publishFanCommand(uint8_t fanIndex, uint8_t speed) {
+    if (!isInitialized || !isBrokerRunning) {
+        return false;
+    }
+
+    // Create fan command JSON: {"fan": 1, "speed": 75}
+    JsonDocument doc;
+    doc["fan"] = fanIndex;  // 1, 2, or 255 for all
+    doc["speed"] = constrain(speed, 0, 100);
+
+    String payload;
+    serializeJson(doc, payload);
+
+    // Publish to the fan CONTROL topic (where ESP8266 fan controller is subscribed)
+    bool success = mqtt.publish(MQTT_TOPIC_FAN_CONTROL, payload.c_str(), MQTT_QOS_1);
+
+    if (success) {
+        Serial.printf("✅ Fan command published: fan=%u, speed=%u%%\n", fanIndex, speed);
+    } else {
+        Serial.println("❌ Failed to publish fan command to MQTT");
+    }
+
+    return success;
+}
+
 bool PicoMQTTBroker::publishSystemStatus(const String& status) {
     if (!isInitialized || !isBrokerRunning) {
         return false;
@@ -267,6 +297,37 @@ void PicoMQTTBroker::handleSensorData(const char* topic, const char* payload) {
     Serial.printf("LDR: Light: %.1f%%, Raw: %d, Digital: %d\n",
                   sensorData.ldr_light_percentage, sensorData.ldr_raw_value, sensorData.ldr_digital_value);
     Serial.printf("Status: %s\n", sensorData.status);
+}
+
+void PicoMQTTBroker::handleFanStatus(const char* topic, const char* payload) {
+    Serial.printf("📡 Received fan status on topic: %s\n", topic);
+    Serial.printf("📦 Payload: %s\n", payload);
+    
+    // Update last receive time
+    lastReceiveTime = millis();
+    
+    // Parse JSON payload: {"fan1": {"target": 75, "rpm": 2100}, "fan2": {"target": 50, "rpm": 1400}}
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, payload);
+    
+    if (error) {
+        Serial.printf("❌ Failed to parse fan status JSON: %s\n", error.c_str());
+        return;
+    }
+    
+    // Extract fan1 data
+    if (doc.containsKey("fan1")) {
+        int fan1Target = doc["fan1"]["target"].as<int>();
+        int fan1Rpm = doc["fan1"]["rpm"].as<int>();
+        Serial.printf("🌀 Fan1: Target=%d%%, RPM=%d\n", fan1Target, fan1Rpm);
+    }
+    
+    // Extract fan2 data
+    if (doc.containsKey("fan2")) {
+        int fan2Target = doc["fan2"]["target"].as<int>();
+        int fan2Rpm = doc["fan2"]["rpm"].as<int>();
+        Serial.printf("🌀 Fan2: Target=%d%%, RPM=%d\n", fan2Target, fan2Rpm);
+    }
 }
 
 void PicoMQTTBroker::handleSystemCommand(const char* topic, const char* payload) {

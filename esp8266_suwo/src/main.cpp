@@ -6,7 +6,7 @@
 #include "PCF8574.h"
 #include "RTClib.h"
 #include "config.h"
-
+#include "fanspeed.h"
 
 // PCF8574 I2C relay expander with custom SDA/SCL pins
 PCF8574 pcf8574(PCF8574_I2C_ADDRESS, PCF8574_SDA_PIN, PCF8574_SCL_PIN);
@@ -17,7 +17,7 @@ RTC_DS3231 rtc;
 // Relay states
 bool relayStates[MAX_RELAYS] = {false};
 unsigned long relayEndTimes[MAX_RELAYS] = {0};
-
+unsigned long lastTimerCheck = 0;
 // MQTT Relay client
 PicoMqttRelayClient mqttRelayClient;
 
@@ -218,7 +218,7 @@ void initializeRTC() {
  * @param unixTime Unix timestamp to set (UTC)
  */
 void handleTimeSync(uint32_t unixTime) {
-    Serial.printf("Received time sync (UTC): %lu\n", unixTime);
+    Serial.printf("Received time sync (UTC): %u\n", unixTime);
     
     // Set RTC time (UTC)
     rtc.adjust(DateTime(unixTime));
@@ -270,8 +270,13 @@ void publishRtcTime() {
     String payload;
     serializeJson(doc, payload);
     
+    // Publish to current time topic
     mqttRelayClient.publishMessage(MQTT_TOPIC_TIME_CURRENT, payload);
-    Serial.println("RTC time published to MQTT (with timezone)");
+    Serial.println("RTC time published to MQTT (current time)");
+    
+    // Also publish to stored time topic (for ESP32 fallback when NTP fails)
+    mqttRelayClient.publishMessage(MQTT_TOPIC_TIME_STORED, payload);
+    Serial.println("RTC time published to MQTT (stored time for fallback)");
 }
 
 /**
@@ -290,7 +295,8 @@ void setup() {
     
     // Initialize relay pins
     initializeRelays();
-    
+    //fans initilization
+    fanSpeedint();
     // Initialize RTC module
     initializeRTC();
     
@@ -338,6 +344,12 @@ void setup() {
         
         // Print status
         Serial.println(mqttRelayClient.getStatusString());
+
+        // Example usage
+        for (int i = 0; i < MQTT_SUBSCRIBE_TOPICS_COUNT; i++) {
+        Serial.println(MQTT_SUBSCRIBE_TOPICS[i]);
+        }
+       
     }
     
     // Print initial relay status
@@ -347,12 +359,26 @@ void setup() {
 }
 
 void loop() {
+
     // Update MQTT client
     mqttRelayClient.update();
-    
+
+    //fanspeed control
+    fanSpeedHandling();
+
+    // Publish fan status periodically (every 10 seconds)
+    static unsigned long lastFanStatusPublish = 0;
+    if (millis() - lastFanStatusPublish >= 10000) {
+        lastFanStatusPublish = millis();
+        mqttRelayClient.publishFanStatus();
+    }
+
     // Check relay timers for pulse commands
-    checkRelayTimers();
-    
-    // Small delay to prevent excessive CPU usage
-    delay(10);
+    unsigned long currentMillis = millis();
+
+    if(currentMillis - lastTimerCheck >= TIMER_CHECK_INTERVAL){
+        lastTimerCheck = currentMillis;
+        checkRelayTimers();
+    }
+
 }

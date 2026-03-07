@@ -1,4 +1,5 @@
 #include "pico_mqtt_relay_client.h"
+#include "fanspeed.h"
 #include <ArduinoJson.h>
 #include <PicoMQTT/incoming_packet.h>
 
@@ -293,6 +294,21 @@ void PicoMqttRelayClient::attemptConnection() {
             Serial.println("❌ Failed to subscribe to time request topic");
         }
         
+        // Subscribe to fan control topic
+        bool fanSubSuccess = mqttClient->subscribe(MQTT_TOPIC_FAN_CONTROL,
+            [this](char * topic, PicoMQTT::IncomingPacket & packet) {
+                Serial.println("🌀 Fan control message received!");
+                handleFanCommand(topic, packet);
+            }
+        );
+
+        if (fanSubSuccess) {
+            Serial.println("✅ Subscribed to fan control topic");
+            Serial.printf("📋 Subscribed to topic: %s\n", MQTT_TOPIC_FAN_CONTROL);
+        } else {
+            Serial.println("❌ Failed to subscribe to fan control topic");
+        }
+        
         // Publish connection status
         publishSystemStatus();
     } else {
@@ -362,6 +378,29 @@ void PicoMqttRelayClient::handleRelayCommand(char * topic, PicoMQTT::IncomingPac
     } else {
         Serial.printf("❌ Invalid relay index: %u\n", relayIndex);
     }
+}
+
+void PicoMqttRelayClient::handleFanCommand(char * topic, PicoMQTT::IncomingPacket & packet) {
+    Serial.printf("🚀 Received fan command in topic '%s':\n", topic);
+
+    // Parse JSON from the packet: {"fan": 1, "speed": 75}
+    JsonDocument json;
+    DeserializationError error = deserializeJson(json, packet);
+
+    if (error) {
+        Serial.print("❌ Fan command JSON parsing failed: ");
+        Serial.println(error.c_str());
+        return;
+    }
+
+    // Extract fan command fields
+    int8_t fanIndex = json["fan"].as<int8_t>();
+    uint8_t speed = json["speed"].as<uint8_t>();
+
+    Serial.printf("✅ Fan command parsed: fan=%d, speed=%u%%\n", fanIndex, speed);
+
+    // Call the fan speed handler function (defined in fanspeed.cpp)
+    handleFanSpeedCommand(fanIndex, speed);
 }
 
 void PicoMqttRelayClient::handleTimeSync(char * topic, PicoMQTT::IncomingPacket & packet) {
@@ -442,6 +481,30 @@ void PicoMqttRelayClient::publishSystemStatus() {
     mqttClient->publish(MQTT_TOPIC_SYSTEM_STATUS, payload);
 }
 
+void PicoMqttRelayClient::publishFanStatus() {
+    if (!isConnected || !mqttClient) {
+        return;
+    }
+
+    // Get fan data from fanspeed.h variables
+    extern volatile int targetFanSpeed1;
+    extern volatile int targetFanSpeed2;
+    extern long currentRpm1;
+    extern long currentRpm2;
+
+    JsonDocument doc;
+    doc["fan1"]["target"] = targetFanSpeed1;
+    doc["fan1"]["rpm"] = currentRpm1;
+    doc["fan2"]["target"] = targetFanSpeed2;
+    doc["fan2"]["rpm"] = currentRpm2;
+
+    String payload;
+    serializeJson(doc, payload);
+
+    mqttClient->publish(MQTT_TOPIC_FAN_STATUS, payload);
+    Serial.printf("🌀 Fan status published: %s\n", payload.c_str());
+}
+
 // Add a method to manually check for relay commands as a fallback
 void PicoMqttRelayClient::checkForRelayCommands() {
     // Check if we have a stable connection
@@ -457,3 +520,4 @@ void PicoMqttRelayClient::checkForRelayCommands() {
         Serial.println("🔍 Relay command check - waiting for messages...");
     }
 }
+

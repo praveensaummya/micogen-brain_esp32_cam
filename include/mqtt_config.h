@@ -61,6 +61,10 @@ const float OPTIMAL_SOIL_MAX = 70.0;
 #define MQTT_TOPIC_RELAYS_CONTROL "mushroom_farm/relays/control"
 #define MQTT_TOPIC_RELAYS_STATUS "mushroom_farm/relays/status"
 
+// Fan control topics (for ESP8266 fan controller)
+#define MQTT_TOPIC_FAN_CONTROL "mushroom_farm/fans/control"
+#define MQTT_TOPIC_FAN_STATUS "mushroom_farm/fans/status"
+
 // Time sync topic
 #define MQTT_TOPIC_TIME_SYNC "mushroom_farm/time/sync"
 #define MQTT_TOPIC_TIME_REQUEST "mushroom_farm/time/request"
