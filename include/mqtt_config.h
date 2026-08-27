@@ -2,23 +2,17 @@
 #define MQTT_CONFIG_H
 
 #include <Arduino.h>
+#include "secrets.h"   // WIFI_SSID, WIFI_PASSWORD, MQTT_BROKER_SSID/PASSWORD,
+                       // MQTT_USERNAME, MQTT_PASSWORD - gitignored, see
+                       // include/secrets_template.h for how to create it
 
 // --- MQTT CONFIGURATION ---
 // MQTT broker settings for the main ESP32
-#define MQTT_BROKER_IP "192.168.4.1"  // Main ESP32 IP (AP mode) - will be set dynamically
+#define MQTT_BROKER_IP "192.168.4.1"  // Static softAP IP of this hub; assigned
+                                      // by the ESP32 when softAP starts
+                                      // (see wifi_manager) - not configurable
 #define MQTT_BROKER_PORT 1883
 #define MQTT_CLIENT_ID "mushroom_farm_main"
-#define MQTT_USERNAME "mushroom"
-#define MQTT_PASSWORD "farm123"
-
-// --- WiFi CONFIGURATION ---
-// WiFi settings for connecting to router (for internet access)
-#define WIFI_SSID "Chandana_Fiber"        // Your WiFi network name
-#define WIFI_PASSWORD "#Praveen0000"      // Your WiFi password
-
-// WiFi AP settings (for sensor clients to connect to broker)
-#define MQTT_BROKER_SSID "MushroomFarm_AP"
-#define MQTT_BROKER_PASSWORD "mushroom123"
 
 // --- NTP/TIME CONFIGURATION ---
 // NTP/Time Configuration for SD card logging

@@ -4,7 +4,7 @@
 #include "time.h"
 #include "sensor_data.h"
 #include "mqtt_config.h"
-#include "wifi_ap_config.h"
+#include "wifi_manager.h"
 
 // NTP Configuration
 #define NTP_SERVER "pool.ntp.org"
@@ -28,6 +28,8 @@ static unsigned long successfulWrites = 0;
 static unsigned long failedWrites = 0;
 static unsigned long lastErrorTime = 0;
 static String lastErrorMessage = "";
+static unsigned long lastSpaceCheckTime = 0;
+static const unsigned long SPACE_CHECK_INTERVAL_MS = 60000; // Check space every 60 seconds
 
 // Function prototypes
 bool initWiFiForSDCard();
@@ -82,45 +84,43 @@ void initMicroSDCard() {
 }
 
 bool verifySDCardSpace() {
-    // ESP32 doesn't have freeBytes() method, so we estimate by checking available space
-    // Basic check - ensure we have some space by trying to write a small test file
-    File testFile = SD_MMC.open("/space_test.tmp", FILE_WRITE);
-    if (!testFile) {
-        Serial.println("⚠️ Warning: Could not write test file - possible space issue");
+    // Check available space using SD_MMC API
+    uint64_t freeBytes = SD_MMC.totalBytes() - SD_MMC.usedBytes();
+    
+    // Convert to MB and check against minimum requirement
+    uint64_t freeMB = freeBytes / (1024 * 1024);
+    
+    if (freeMB < MIN_FREE_SPACE_MB) {
+        Serial.printf("⚠️ Warning: Low SD card space: %llu MB available (min: %d MB)\n", 
+                      freeMB, MIN_FREE_SPACE_MB);
         return false;
     }
-    testFile.print("test");
-    testFile.flush();
-    testFile.close();
-    SD_MMC.remove("/space_test.tmp"); // Clean up test file
     
+    Serial.printf("✅ SD Card space OK: %llu MB free\n", freeMB);
     return true;
 }
 
 bool initWiFiForSDCard() {
     // Check if WiFi is already connected
-    if (WiFi.status() == WL_CONNECTED) {
+    if (FarmWiFi::isStaConnected()) {
         isWiFiConnected = true;
         initTime();
         return true;
     }
-    
-    // STA mode only
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    
-    unsigned long startTime = millis();
-    while (WiFi.status() != WL_CONNECTED && (millis() - startTime < 30000)) {
-        delay(500);
-    }
-    
-    if (WiFi.status() == WL_CONNECTED) {
+
+    // IMPORTANT: never touch WiFi.mode() here. The mode is owned by
+    // wifi_manager (WIFI_AP_STA) because this hub hosts the farm AP that
+    // both client nodes depend on - downgrading to WIFI_STA would tear
+    // that AP down. Just wait for the STA uplink to come up.
+    bool connected = FarmWiFi::ensureStaConnected(30000);
+
+    if (connected) {
         isWiFiConnected = true;
         initTime();
         return true;
     } else {
         isWiFiConnected = false;
-        Serial.println("⚠️ WiFi connection failed, using system time");
+        Serial.println("⚠️ WiFi uplink failed (farm AP stays up), using system time");
         return false;
     }
 }
@@ -313,12 +313,15 @@ void saveDataToSD(sensor_data_t receivedData) {
     // Always save data immediately when received from MQTT broker
     lastCollectionTime = currentTime;
     
-    // Check SD card space before writing
-    if (!verifySDCardSpace()) {
-        Serial.println("⚠️ Low SD card space, skipping data write");
-        updateWriteStatistics(false);
-        logSDCardError("Low space");
-        return;
+    // Check SD card space periodically (every 60 seconds) instead of every write
+    if (currentTime - lastSpaceCheckTime > SPACE_CHECK_INTERVAL_MS) {
+        lastSpaceCheckTime = currentTime;
+        if (!verifySDCardSpace()) {
+            Serial.println("⚠️ Low SD card space, skipping data write");
+            updateWriteStatistics(false);
+            logSDCardError("Low space");
+            return;
+        }
     }
     
     // Check if we need to start a new file (5 minutes passed)
@@ -397,21 +400,6 @@ void forceFlushBuffer() {
     }
 }
 
-// Function to initialize WiFi
-void initWiFiAfterESPNOW() {
-    initWiFiForSDCard();
-}
-
-// Function to sync WiFi channel (call this after WiFi init)
-bool syncWiFiChannelWithESPNOW() {
-    if (WiFi.status() == WL_CONNECTED) {
-        // WiFi channel synchronization
-        // This is automatic when WiFi is properly initialized
-        return true;
-    }
-    return false;
-}
-
 // Function to check WiFi status
 bool isWiFiStatusConnected() {
     return isWiFiConnected;
@@ -419,6 +407,16 @@ bool isWiFiStatusConnected() {
 
 // Function to get Access Point status
 String getAPStatus() {
+    if (WiFi.getMode() & WIFI_AP) {
+        IPAddress apIP = WiFi.softAPIP();
+        if (apIP != IPAddress(0, 0, 0, 0)) {
+            int clients = WiFi.softAPgetStationNum();
+            return "AP: Enabled (SSID: " + String(MQTT_BROKER_SSID) +
+                   ", IP: " + apIP.toString() +
+                   ", Clients: " + String(clients) + ")";
+        }
+        return "AP: Starting (no IP yet)";
+    }
     return "AP: Disabled";
 }
 

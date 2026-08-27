@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "/home/rouger/Documents/PlatformIO/Projects/brain_esp32_cam/lib/ArduinoJson-7.x"
+    "cmake.sourceDirectory": "/home/rouger/Documents/PlatformIO/Projects/brain_esp32_cam/lib/ArduinoJson-7.x",
+    "editor.fontLigatures": false
 }

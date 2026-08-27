@@ -10,8 +10,8 @@ void saveDataToSD(sensor_data_t receivedData);
 String getCurrentFileName();
 void forceFlushBuffer();
 bool isWiFiStatusConnected();
-void initWiFiAfterESPNOW();
-bool syncWiFiChannelWithESPNOW();
+bool initWiFiForSDCard();   // Waits for the STA uplink; never touches Wi-Fi mode
+                            // (the farm AP lifecycle is owned by wifi_manager)
 String getAPStatus();
 String getSTAStatus();
 

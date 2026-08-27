@@ -14,7 +14,8 @@ This directory contains header files for the ESP32 Brain Camera + MQTT Broker Sy
 | [relay_command.h](relay_command.h) | Relay control command structures |
 | [data_processor.h](data_processor.h) | Data processing class declaration |
 | [serial_handler.h](serial_handler.h) | Serial command handler interface |
-| [wifi_ap_config.h](wifi_ap_config.h) | WiFi AP and STA configuration |
+| [wifi_manager.h](wifi_manager.h) | Centralized Wi-Fi lifecycle (farm AP + STA uplink) |
+| [secrets_template.h](secrets_template.h) | Template for gitignored credentials (`secrets.h`) |
 | [ESP32FtpServer_MMC.h](ESP32FtpServer_MMC.h) | FTP server class declaration |
 | [ftp_server_config.h](ftp_server_config.h) | FTP server settings |
 

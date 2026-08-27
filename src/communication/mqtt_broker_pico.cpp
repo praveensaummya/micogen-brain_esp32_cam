@@ -1,6 +1,7 @@
 #include "mqtt_broker_pico.h"
 #include <ArduinoJson.h>
 #include <time.h>
+#include "wifi_manager.h"
 
 PicoMQTTBroker::PicoMQTTBroker(DataProcessor& processor) 
     : dataProcessor(processor), isInitialized(false), isBrokerRunning(false),
@@ -20,23 +21,18 @@ bool PicoMQTTBroker::initialize(uint16_t port, const String& id) {
     this->brokerPort = port;
     this->clientId = id;
     
-    // Configure WiFi mode for MQTT (AP mode for hosting broker)
-    // Note: Ensure this is compatible with other WiFi usage in the project
-    WiFi.mode(WIFI_AP_STA);
-    bool apStarted = WiFi.softAP(MQTT_BROKER_SSID, MQTT_BROKER_PASSWORD);
-    
-    if (!apStarted) {
-        Serial.println("❌ Failed to start WiFi AP");
-        return false;
-    }
-    
-    // Wait for AP to be ready
-    unsigned long startTime = millis();
-    while (millis() - startTime < 5000) {
-        if (WiFi.softAPIP() != IPAddress(0, 0, 0, 0)) {
-            break;
+    // Configure WiFi for MQTT.
+    // NOTE: The Wi-Fi lifecycle is owned entirely by wifi_manager::init(),
+    // which starts WIFI_AP_STA + the farm softAP BEFORE this function runs
+    // (setup() ordering). Here we only VERIFY the AP is up - we must never
+    // call WiFi.mode() again because a stale-mode call can tear down the
+    // farm network that both client nodes depend on.
+    if (!FarmWiFi::isApUp()) {
+        Serial.println("⚠️ Farm AP not up during broker init - attempting recovery");
+        if (!FarmWiFi::init()) {
+            Serial.println("❌ Failed to start WiFi AP");
+            return false;
         }
-        delay(100);
     }
     
     Serial.printf("✅ WiFi AP ready: %s (SSID: %s)\n", 
@@ -64,7 +60,14 @@ bool PicoMQTTBroker::initialize(uint16_t port, const String& id) {
         handleFanStatus(topic, payload);
     });
     
-    if (!sub1 || !sub2 || !sub3 || !sub4) {
+    // Subscribe to relay status confirmations from the ESP8266 actuator node.
+    // Previously this topic had no consumer on the hub (dead flow) - now we
+    // log every relay confirmation so control commands can be verified.
+    bool sub5 = mqtt.subscribe(MQTT_TOPIC_RELAYS_STATUS, [this](const char* topic, const char* payload) {
+        handleRelayStatus(topic, payload);
+    });
+    
+    if (!sub1 || !sub2 || !sub3 || !sub4 || !sub5) {
         Serial.println("❌ Failed to subscribe to topics");
         return false;
     }
@@ -327,6 +330,29 @@ void PicoMQTTBroker::handleFanStatus(const char* topic, const char* payload) {
         int fan2Target = doc["fan2"]["target"].as<int>();
         int fan2Rpm = doc["fan2"]["rpm"].as<int>();
         Serial.printf("🌀 Fan2: Target=%d%%, RPM=%d\n", fan2Target, fan2Rpm);
+    }
+}
+
+void PicoMQTTBroker::handleRelayStatus(const char* topic, const char* payload) {
+    Serial.printf("📡 Received relay status on topic: %s\n", topic);
+    Serial.printf("📦 Payload: %s\n", payload);
+    
+    // Parse JSON payload: {"relay_index": 0, "state": true, "timestamp": ...}
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, payload);
+    
+    if (error) {
+        Serial.printf("❌ Failed to parse relay status JSON: %s\n", error.c_str());
+        return;
+    }
+    
+    if (doc.containsKey("relay_index")) {
+        uint8_t relayIndex = doc["relay_index"].as<uint8_t>();
+        bool state = doc["state"].as<bool>();
+        Serial.printf("✅ Relay confirmation: relay %u -> %s\n",
+                      relayIndex, state ? "ON" : "OFF");
+    } else {
+        Serial.println("⚠️ Relay status message without 'relay_index' field");
     }
 }
 

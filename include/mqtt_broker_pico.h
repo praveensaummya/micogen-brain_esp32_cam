@@ -40,6 +40,7 @@ private:
     void handleSystemCommand(const char* topic, const char* payload);
     void handleStoredTime(const char* topic, const char* payload);
     void handleFanStatus(const char* topic, const char* payload);
+    void handleRelayStatus(const char* topic, const char* payload);
     bool publishRelayStatusInternal(const String& status);
     
 public:

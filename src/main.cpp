@@ -7,6 +7,7 @@
 #include "data_processor.h"
 #include "config.h"
 #include "relay_command.h"
+#include "wifi_manager.h"
 #include "ESP32FtpServer_MMC.h"
 #include "ftp_server_config.h"
 
@@ -54,7 +55,18 @@ void setup() {
     Serial.println("=== ESP32 CAMERA + FTP SERVER SYSTEM ===");
     Serial.println("Initializing system components...");
     
-    // Initialize SD card first (without WiFi)
+    // *** 1. Wi-Fi MUST be initialized first ***
+    // wifi_manager owns the entire Wi-Fi lifecycle: WIFI_AP_STA + farm softAP
+    // are started ONCE here, before any other subsystem touches Wi-Fi, so no
+    // other code can ever downgrade the mode and kill the farm AP that both
+    // client nodes depend on.
+    Serial.println("📶 Bringing up farm network (AP) + internet uplink (STA)...");
+    if (!FarmWiFi::init()) {
+        Serial.println("❌ Farm AP failed to start - broker will have no network!");
+        // Continue anyway: SD card logging still works without network
+    }
+    
+    // 2. Initialize SD card (uses STA uplink only via FarmWiFi helpers)
     Serial.println("📁 Initializing SD Card...");
     initMicroSDCard();
     
@@ -67,14 +79,11 @@ void setup() {
     
     Serial.println("✅ PicoMQTT Broker initialized successfully");
     
-    // Initialize WiFi for FTP server (STA mode)
-    Serial.println("🌐 Initializing WiFi for FTP server...");
-    initWiFiAfterESPNOW();
-    
-    // Initialize FTP Server (after WiFi is ready)
+    // 3. Initialize FTP Server (Wi-Fi already up via FarmWiFi)
     Serial.println("🗄️ Starting FTP Server...");
-    Serial.println("🔑 FTP Credentials: " + String(FTP_USERNAME) + "/" + String(FTP_PASSWORD));
-    Serial.println("🌐 FTP Server will be available on IP: " + WiFi.localIP().toString());
+    Serial.println("🔑 FTP Credentials: " + String(FTP_USERNAME) + "/********");
+    Serial.println("🌐 FTP Server available on AP IP: " + WiFi.softAPIP().toString() +
+                   " / STA IP: " + WiFi.localIP().toString());
     Serial.println("📋 FTP Port: " + String(FTP_CTRL_PORT));
     
     ftpServer.begin(FTP_USERNAME, FTP_PASSWORD);
@@ -102,6 +111,9 @@ void loop() {
     
     // Update PicoMQTT broker
     mqttBroker.update();
+    
+    // Keep the farm AP + STA uplink healthy (never downgrades Wi-Fi mode)
+    FarmWiFi::maintain();
     
     // Handle FTP server connections and commands
     #if FTP_SERVER_ENABLED

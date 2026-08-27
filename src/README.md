@@ -8,17 +8,28 @@ The source code has been reorganized into a logical directory structure:
 src/
 ├── main.cpp                     # Entry point - system initialization and main loop
 ├── communication/               # Communication-related modules
-│   ├── espnow_handler.cpp      # ESP-NOW communication handling
+│   ├── mqtt_broker_pico.cpp    # PicoMQTT broker: subscriptions & publishing
+│   ├── wifi_manager.cpp        # Single-owner Wi-Fi lifecycle (AP_STA farm AP + STA uplink)
 │   └── serial_handler.cpp      # Serial command interface
 ├── storage/                     # Storage and data persistence modules
 │   ├── sd_card.cpp             # SD card operations and data logging
 │   └── ESP32FtpServer_MMC.cpp  # FTP server implementation
-├── processing/                  # Data processing modules
-│   └── data_processor.cpp      # Sensor data validation and processing
-└── tests/                       # Test files (separate from main source)
-    ├── ftp_server_test.cpp     # FTP server functionality tests
-    └── sd_card_test.cpp        # SD card operation tests
+└── processing/                  # Data processing modules
+    └── data_processor.cpp      # Sensor data validation and processing
+
+Test files live in `test/`:
+├── ftp_server_test.cpp         # FTP server functionality tests
+└── sd_card_test.cpp            # SD card operation tests
 ```
+
+## Wi-Fi Ownership Rule
+
+`wifi_manager` is the **only** place in the firmware that calls `WiFi.mode()`.
+The hub hosts the farm softAP (`MushroomFarm_AP`, the MQTT broker network at
+`192.168.4.1`) in `WIFI_AP_STA` mode, started once at the very beginning of
+`setup()` — before SD card init, the MQTT broker, or the FTP server touch
+Wi-Fi. No other module may call `WiFi.mode()`; use `FarmWiFi::ensureStaConnected()`
+to wait for the router uplink without ever downgrading the mode.
 
 ## Key Design Principles
 
@@ -47,7 +58,8 @@ To run tests, switch to test files in `test/` directory and compile separately.
 ## Module Responsibilities
 
 ### Communication (`communication/`)
-- **espnow_handler.cpp**: Manages ESP-NOW communication, peer management, and data reception
+- **mqtt_broker_pico.cpp**: Runs the PicoMQTT broker, subscribes to sensor/relay/fan/time topics, publishes commands
+- **wifi_manager.cpp**: Single-owner Wi-Fi lifecycle - farm softAP (WIFI_AP_STA) + home-router uplink
 - **serial_handler.cpp**: Provides serial command interface for system monitoring and control
 
 ### Storage (`storage/`)
