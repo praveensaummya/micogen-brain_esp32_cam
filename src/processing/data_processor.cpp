@@ -1,4 +1,5 @@
 #include "data_processor.h"
+#include "growing_config.h"
 #include "sd_card.h"
 
 DataProcessor::DataProcessor() : growingConditionsScore(0.0f) {
@@ -8,17 +9,18 @@ float DataProcessor::calculateGrowingConditionsScore(const sensor_data_t& data) 
     float score = 0.0f;
     
     // Temperature contribution (40 points max) - using AHT21 as primary sensor
-    if (data.aht21_valid && data.aht21_temperature >= 18.0f && data.aht21_temperature <= 24.0f) {
+    // Setpoints are dashboard-configurable (growing_config, persisted in NVS)
+    if (data.aht21_valid && data.aht21_temperature >= GrowingConfig::tempMin() && data.aht21_temperature <= GrowingConfig::tempMax()) {
         score += 40.0f;
     }
     
     // Humidity contribution (40 points max) - using AHT21 as primary sensor
-    if (data.aht21_valid && data.aht21_humidity >= 60.0f && data.aht21_humidity <= 80.0f) {
+    if (data.aht21_valid && data.aht21_humidity >= GrowingConfig::humMin() && data.aht21_humidity <= GrowingConfig::humMax()) {
         score += 40.0f;
     }
     
     // Soil moisture contribution (20 points max)
-    if (data.soil_moisture >= 40.0f && data.soil_moisture <= 70.0f) {
+    if (data.soil_moisture >= GrowingConfig::soilMin() && data.soil_moisture <= GrowingConfig::soilMax()) {
         score += 20.0f;
     }
     

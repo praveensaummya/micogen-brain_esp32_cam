@@ -2,6 +2,8 @@
 #include <ArduinoJson.h>
 #include <time.h>
 #include "wifi_manager.h"
+#include "node_status.h"
+#include "growing_config.h"
 
 PicoMQTTBroker::PicoMQTTBroker(DataProcessor& processor) 
     : dataProcessor(processor), isInitialized(false), isBrokerRunning(false),
@@ -67,7 +69,24 @@ bool PicoMQTTBroker::initialize(uint16_t port, const String& id) {
         handleRelayStatus(topic, payload);
     });
     
-    if (!sub1 || !sub2 || !sub3 || !sub4 || !sub5) {
+    // Subscribe to relay schedule status (config confirmations from the
+    // actuator node after its schedules are set or read back)
+    bool sub6 = mqtt.subscribe(MQTT_TOPIC_RELAYS_SCHEDULE_STATUS, [this](const char* topic, const char* payload) {
+        handleRelayScheduleStatus(topic, payload);
+    });
+    
+    // Subscribe to the sensor node's LWT status (retained
+    // "connected"/"disconnected" - detects sensor node death)
+    bool sub7 = mqtt.subscribe(MQTT_TOPIC_SENSORS_STATUS, [this](const char* topic, const char* payload) {
+        handleSensorStatus(topic, payload);
+    });
+    
+    // Subscribe to dashboard growing-conditions config (optimal setpoints)
+    bool sub8 = mqtt.subscribe(MQTT_TOPIC_CONFIG_OPTIMAL, [this](const char* topic, const char* payload) {
+        handleConfigOptimal(topic, payload);
+    });
+    
+    if (!sub1 || !sub2 || !sub3 || !sub4 || !sub5 || !sub6 || !sub7 || !sub8) {
         Serial.println("❌ Failed to subscribe to topics");
         return false;
     }
@@ -258,6 +277,9 @@ void PicoMQTTBroker::handleSensorData(const char* topic, const char* payload) {
     // Update last receive time
     lastReceiveTime = millis();
     
+    // Mark the sensor node alive for the node status registry / CSV dataset
+    NodeStatus::markSensorSeen();
+    
     // Parse JSON payload
     JsonDocument doc;
     DeserializationError error = deserializeJson(doc, payload);
@@ -322,6 +344,7 @@ void PicoMQTTBroker::handleFanStatus(const char* topic, const char* payload) {
     if (doc.containsKey("fan1")) {
         int fan1Target = doc["fan1"]["target"].as<int>();
         int fan1Rpm = doc["fan1"]["rpm"].as<int>();
+        NodeStatus::setFan(1, fan1Target, fan1Rpm);
         Serial.printf("🌀 Fan1: Target=%d%%, RPM=%d\n", fan1Target, fan1Rpm);
     }
     
@@ -329,8 +352,53 @@ void PicoMQTTBroker::handleFanStatus(const char* topic, const char* payload) {
     if (doc.containsKey("fan2")) {
         int fan2Target = doc["fan2"]["target"].as<int>();
         int fan2Rpm = doc["fan2"]["rpm"].as<int>();
+        NodeStatus::setFan(2, fan2Target, fan2Rpm);
         Serial.printf("🌀 Fan2: Target=%d%%, RPM=%d\n", fan2Target, fan2Rpm);
     }
+}
+
+void PicoMQTTBroker::handleConfigOptimal(const char* topic, const char* payload) {
+    Serial.printf("📡 Growing-conditions config on %s: %s\n", topic, payload);
+
+    // {"get":true}  -> publish current setpoints on config/optimal/status
+    // {"temp_min":..,"temp_max":..,"hum_min":..,"hum_max":..,
+    //  "soil_min":..,"soil_max":..} -> validate, save to NVS, confirm
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, payload);
+    if (error) {
+        Serial.printf("❌ Failed to parse config JSON: %s\n", error.c_str());
+        return;
+    }
+
+    if (doc["get"].as<bool>()) {
+        mqtt.publish(MQTT_TOPIC_CONFIG_OPTIMAL_STATUS, GrowingConfig::statusJson().c_str());
+        return;
+    }
+
+    if (doc["temp_min"].is<float>() && doc["temp_max"].is<float>() &&
+        doc["hum_min"].is<float>() && doc["hum_max"].is<float>() &&
+        doc["soil_min"].is<float>() && doc["soil_max"].is<float>()) {
+        bool ok = GrowingConfig::set(doc["temp_min"].as<float>(),
+                                     doc["temp_max"].as<float>(),
+                                     doc["hum_min"].as<float>(),
+                                     doc["hum_max"].as<float>(),
+                                     doc["soil_min"].as<float>(),
+                                     doc["soil_max"].as<float>());
+        if (ok) {
+            // Confirm so the dashboard/cloud sees the persisted setpoints
+            mqtt.publish(MQTT_TOPIC_CONFIG_OPTIMAL_STATUS, GrowingConfig::statusJson().c_str());
+            Serial.println("💾 Growing conditions saved to NVS + confirmed on config/optimal/status");
+        }
+    } else {
+        Serial.println("❌ Config message missing setpoint fields");
+    }
+}
+
+void PicoMQTTBroker::handleSensorStatus(const char* topic, const char* payload) {
+    // Sensor node LWT: plain-text payload "connected" / "disconnected"
+    // (retained, so it also arrives on broker start if the sensor is up)
+    Serial.printf("📡 Sensor node status on %s: %s\n", topic, payload);
+    NodeStatus::setSensorLwt(strcmp(payload, "connected") == 0);
 }
 
 void PicoMQTTBroker::handleRelayStatus(const char* topic, const char* payload) {
@@ -349,6 +417,7 @@ void PicoMQTTBroker::handleRelayStatus(const char* topic, const char* payload) {
     if (doc.containsKey("relay_index")) {
         uint8_t relayIndex = doc["relay_index"].as<uint8_t>();
         bool state = doc["state"].as<bool>();
+        NodeStatus::setRelay(relayIndex, state);
         Serial.printf("✅ Relay confirmation: relay %u -> %s\n",
                       relayIndex, state ? "ON" : "OFF");
     } else {
@@ -385,6 +454,67 @@ void PicoMQTTBroker::handleSystemCommand(const char* topic, const char* payload)
         // For now, just publish status
         publishRelayStatusInternal("relay_controlled");
     }
+}
+
+bool PicoMQTTBroker::publishRelaySchedule(uint8_t relayIndex, bool enabled,
+                                          uint32_t onMinutes, uint32_t offMinutes,
+                                          uint8_t fanIndex, uint8_t fanSpeed) {
+    if (!isInitialized || !isBrokerRunning) {
+        return false;
+    }
+
+    // Schedule JSON understood by the ESP8266 actuator node:
+    // {"relay": 0..7|255, "enabled": true, "on_min": n, "off_min": n,
+    //  "fan": 0|1|2|255, "speed": 0..100}
+    JsonDocument doc;
+    doc["relay"] = relayIndex;
+    doc["enabled"] = enabled;
+    doc["on_min"] = onMinutes;
+    doc["off_min"] = offMinutes;
+    doc["fan"] = fanIndex;
+    doc["speed"] = fanSpeed;
+    doc["timestamp"] = getMqttTimestamp();
+
+    String payload;
+    serializeJson(doc, payload);
+
+    bool success = mqtt.publish(MQTT_TOPIC_RELAYS_SCHEDULE, payload.c_str(), MQTT_QOS_1);
+
+    if (success) {
+        Serial.printf("✅ Relay schedule published: relay=%u enabled=%s on=%u min off=%u min fan=%u speed=%u%%\n",
+                      relayIndex, enabled ? "true" : "false", onMinutes, offMinutes, fanIndex, fanSpeed);
+    } else {
+        Serial.println("❌ Failed to publish relay schedule to MQTT");
+    }
+
+    return success;
+}
+
+bool PicoMQTTBroker::requestRelaySchedules() {
+    if (!isInitialized || !isBrokerRunning) {
+        return false;
+    }
+
+    // {"get": true} asks the actuator node to publish its current configs
+    // to mushroom_farm/relays/schedule/status
+    bool success = mqtt.publish(MQTT_TOPIC_RELAYS_SCHEDULE, "{\"get\":true}");
+
+    if (success) {
+        Serial.println("✅ Schedule read request published to MQTT");
+    } else {
+        Serial.println("❌ Failed to publish schedule read request to MQTT");
+    }
+
+    return success;
+}
+
+void PicoMQTTBroker::handleRelayScheduleStatus(const char* topic, const char* payload) {
+    Serial.printf("📡 Received relay schedule status on topic: %s\n", topic);
+    Serial.printf("📦 Payload: %s\n", payload);
+
+    // Update the node status registry so the CSV dataset and STATUS command
+    // always reflect the schedules currently stored on the actuator node
+    NodeStatus::setSchedulesFromJson(payload);
 }
 
 void PicoMQTTBroker::handleStoredTime(const char* topic, const char* payload) {

@@ -37,10 +37,13 @@ private:
     
     // Internal methods
     void handleSensorData(const char* topic, const char* payload);
+    void handleSensorStatus(const char* topic, const char* payload);
+    void handleConfigOptimal(const char* topic, const char* payload);
     void handleSystemCommand(const char* topic, const char* payload);
     void handleStoredTime(const char* topic, const char* payload);
     void handleFanStatus(const char* topic, const char* payload);
     void handleRelayStatus(const char* topic, const char* payload);
+    void handleRelayScheduleStatus(const char* topic, const char* payload);
     bool publishRelayStatusInternal(const String& status);
     
 public:
@@ -93,6 +96,28 @@ public:
      * @return true if publish successful, false otherwise
      */
     bool publishRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command);
+    
+    /**
+     * @brief Publish a periodic on/off schedule for a relay to the schedule topic.
+     *        The ESP8266 actuator node persists this to its NVS (EEPROM) and
+     *        cycles the relay autonomously between ON and OFF phases.
+     * @param relayIndex Relay index (0-7) or 255 for all
+     * @param enabled true to start cycling, false to disable the schedule
+     * @param onMinutes ON duration in minutes (1..1440)
+     * @param offMinutes OFF duration in minutes (1..1440)
+     * @param fanIndex fan to speed up on each ON phase: 0 = none, 1/2 = fan, 255 = both
+     * @param fanSpeed target speed % (0..100), applied when the ON phase starts
+     * @return true if publish successful, false otherwise
+     */
+    bool publishRelaySchedule(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint32_t offMinutes,
+                              uint8_t fanIndex = 0, uint8_t fanSpeed = 0);
+    
+    /**
+     * @brief Request the current relay schedule configs from the actuator node.
+     *        The response arrives on the schedule/status topic (logged).
+     * @return true if publish successful, false otherwise
+     */
+    bool requestRelaySchedules();
     
     /**
      * @brief Publish fan command to MQTT (for ESP8266 fan controller)

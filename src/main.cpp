@@ -8,6 +8,8 @@
 #include "config.h"
 #include "relay_command.h"
 #include "wifi_manager.h"
+#include "node_status.h"
+#include "growing_config.h"
 #include "ESP32FtpServer_MMC.h"
 #include "ftp_server_config.h"
 
@@ -55,6 +57,10 @@ void setup() {
     Serial.println("=== ESP32 CAMERA + FTP SERVER SYSTEM ===");
     Serial.println("Initializing system components...");
     
+    // Load dashboard-configurable growing conditions from NVS (before the
+    // broker starts so the scoring uses the persisted setpoints from row one)
+    GrowingConfig::begin();
+    
     // *** 1. Wi-Fi MUST be initialized first ***
     // wifi_manager owns the entire Wi-Fi lifecycle: WIFI_AP_STA + farm softAP
     // are started ONCE here, before any other subsystem touches Wi-Fi, so no
@@ -78,6 +84,10 @@ void setup() {
     }
     
     Serial.println("✅ PicoMQTT Broker initialized successfully");
+    
+    // Pull the actuator's saved relay schedules so the node status registry
+    // (and therefore the CSV dataset) is populated right after a hub reboot
+    mqttBroker.requestRelaySchedules();
     
     // 3. Initialize FTP Server (Wi-Fi already up via FarmWiFi)
     Serial.println("🗄️ Starting FTP Server...");
@@ -312,9 +322,112 @@ void handleSerialCommands() {
             } else {
                 Serial.println("❌ Unknown RELAY command. Use: ON, OFF, or PULSE");
             }
+        } else if (command.startsWith("SCHEDULE")) {
+            // Parse SCHEDULE commands:
+            //   SCHEDULE <0-7|ALL> <on_min> <off_min>  - enable periodic cycling
+            //   SCHEDULE <0-7|ALL> CLEAR               - disable the schedule
+            //   SCHEDULE ?                             - read back actuator configs
+            String args = command.substring(8);
+            args.trim();
+
+            if (args == "?") {
+                if (mqttBroker.requestRelaySchedules()) {
+                    Serial.println("📖 Schedule read request sent (response appears on schedule/status)");
+                } else {
+                    Serial.println("❌ Failed to send schedule read request");
+                }
+            } else {
+                int spacePos = args.indexOf(' ');
+                if (spacePos <= 0) {
+                    Serial.println("❌ Usage: SCHEDULE <0-7|ALL> <on_min> <off_min> | SCHEDULE <0-7|ALL> CLEAR | SCHEDULE ?");
+                } else {
+                    String relayStr = args.substring(0, spacePos);
+                    String rest = args.substring(spacePos + 1);
+                    rest.trim();
+
+                    uint8_t relayIdx;
+                    if (relayStr == "ALL") {
+                        relayIdx = RELAY_INDEX_ALL;
+                    } else {
+                        int n = relayStr.toInt();
+                        if (n < 0 || n >= 8) {
+                            Serial.println("❌ Invalid relay number (0-7 or ALL)");
+                            rest = "";  // force fallthrough to error
+                            relayIdx = 255;
+                        } else {
+                            relayIdx = (uint8_t)n;
+                        }
+                    }
+
+                    if (rest == "CLEAR") {
+                        // Disable the schedule; durations are ignored when disabling
+                        if (mqttBroker.publishRelaySchedule(relayIdx, false, 20, 20)) {
+                            Serial.printf("✅ Schedule cleared for relay %s\n", relayStr.c_str());
+                        } else {
+                            Serial.println("❌ Failed to publish schedule clear");
+                        }
+                    } else if (rest.length() > 0) {
+                        // Optional trailing fan action: "FAN <1|2|255> <0-100>"
+                        uint8_t fanIdx = 0;
+                        uint8_t fanSpd = 0;
+                        bool fanArgsValid = true;
+                        int fanPos = rest.indexOf(" FAN ");
+                        if (fanPos > 0) {
+                            String fanPart = rest.substring(fanPos + 5);
+                            fanPart.trim();
+                            rest = rest.substring(0, fanPos);
+                            rest.trim();
+                            int fsp = fanPart.indexOf(' ');
+                            if (fsp > 0) {
+                                long f = fanPart.substring(0, fsp).toInt();
+                                long s = fanPart.substring(fsp + 1).toInt();
+                                if ((f == 1 || f == 2 || f == 255) && s >= 0 && s <= 100) {
+                                    fanIdx = (uint8_t)f;
+                                    fanSpd = (uint8_t)s;
+                                } else {
+                                    Serial.println("❌ Invalid FAN parameters. Use: FAN <1|2|255> <0-100>");
+                                    fanArgsValid = false;
+                                }
+                            } else {
+                                Serial.println("❌ Usage: ... FAN <1|2|255> <0-100>");
+                                fanArgsValid = false;
+                            }
+                        }
+
+                        int sp2 = rest.indexOf(' ');
+                        if (!fanArgsValid) {
+                            // error already printed
+                        } else if (sp2 <= 0) {
+                            Serial.println("❌ Usage: SCHEDULE <0-7|ALL> <on_min> <off_min> [FAN <1|2|255> <0-100>]");
+                        } else {
+                            long onMin = rest.substring(0, sp2).toInt();
+                            long offMin = rest.substring(sp2 + 1).toInt();
+                            if (onMin >= 1 && onMin <= 1440 && offMin >= 1 && offMin <= 1440) {
+                                if (mqttBroker.publishRelaySchedule(relayIdx, true,
+                                                                    (uint32_t)onMin, (uint32_t)offMin,
+                                                                    fanIdx, fanSpd)) {
+                                    Serial.printf("✅ Schedule sent: relay %s -> %ld min ON / %ld min OFF",
+                                                  relayStr.c_str(), onMin, offMin);
+                                    if (fanIdx != 0) {
+                                        Serial.printf(" + fan%s @ %u%%",
+                                                      fanIdx == 255 ? "s (both)" : String(fanIdx).c_str(), fanSpd);
+                                    }
+                                    Serial.println();
+                                    Serial.println("💾 The actuator node will save this to NVS and confirm on schedule/status");
+                                } else {
+                                    Serial.println("❌ Failed to publish schedule");
+                                }
+                            } else {
+                                Serial.println("❌ Durations must be 1..1440 minutes (24 h)");
+                            }
+                        }
+                    }
+                }
+            }
         } else if (command == "STATUS") {
             Serial.println("=== System Status ===");
             Serial.println(mqttBroker.getStatusString());
+            Serial.println(NodeStatus::statusString());
             Serial.println(getSTAStatus());
             Serial.println(getSDCardStatistics());
         } else if (command == "HELP") {
@@ -324,6 +437,10 @@ void handleSerialCommands() {
             Serial.println("  RELAY PULSE <0-7> <ms>- Pulse a relay for duration");
             Serial.println("  RELAY ALL ON          - Turn on all relays");
             Serial.println("  RELAY ALL OFF         - Turn off all relays");
+            Serial.println("  SCHEDULE <0-7|ALL> <on_min> <off_min> - Periodic relay cycle (e.g. 20 20)");
+            Serial.println("  SCHEDULE <0-7|ALL> <on> <off> FAN <1|2|255> <0-100> - Cycle + fan speed on ON phase");
+            Serial.println("  SCHEDULE <0-7|ALL> CLEAR - Disable relay periodic cycle");
+            Serial.println("  SCHEDULE ?            - Read back actuator schedule configs");
             Serial.println("  FAN <1,2,255> <0-100>  - Set fan speed (1/2/255)");
             Serial.println("  STATUS                - Show system status");
             Serial.println("  HELP                  - Show this help");

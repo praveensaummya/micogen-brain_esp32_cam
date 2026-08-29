@@ -5,6 +5,7 @@
 #include "sensor_data.h"
 #include "mqtt_config.h"
 #include "wifi_manager.h"
+#include "node_status.h"
 
 // NTP Configuration
 #define NTP_SERVER "pool.ntp.org"
@@ -199,6 +200,8 @@ bool createDataFile(const String& filename) {
     
     // Write CSV header
     String header = "Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,LDR_Digital_Value,Status";
+    // Live farm-state columns: node liveness + relay/fan/schedule state at write time
+    header += NodeStatus::csvHeaderFragment();
     
     file.print(header);
     file.print("\n");
@@ -225,6 +228,9 @@ void formatSensorData(const sensor_data_t& data, String& csvLine) {
               String(data.ldr_raw_value) + "," +
               String(data.ldr_digital_value) + "," +
               String(data.status);
+    // Live farm-state snapshot: node liveness, relay states, fan speeds/RPM,
+    // schedule active flags and phases - at the time this row was written
+    csvLine += NodeStatus::csvRowFragment();
 }
 
 bool writeDataWithRetry(File& file, const String& data) {

@@ -39,12 +39,14 @@ const int LDR_DIGITAL_MIN = 0;
 const int LDR_DIGITAL_MAX = 1;
 
 // --- OPTIMAL GROWING CONDITIONS ---
-const float OPTIMAL_TEMP_MIN = 18.0;
-const float OPTIMAL_TEMP_MAX = 24.0;
-const float OPTIMAL_HUMIDITY_MIN = 60.0;
-const float OPTIMAL_HUMIDITY_MAX = 80.0;
-const float OPTIMAL_SOIL_MIN = 40.0;
-const float OPTIMAL_SOIL_MAX = 70.0;
+// Removed: setpoints are now configured from the dashboard over MQTT
+// (mushroom_farm/config/optimal), persisted in the hub's NVS, and evaluated
+// by data_processor via the growing_config module. Defaults: temp 18-24 C,
+// humidity 60-80 %, soil 40-70 %.
+
+// --- CONFIG TOPICS (dashboard <-> hub) ---
+#define MQTT_TOPIC_CONFIG_OPTIMAL "mushroom_farm/config/optimal"
+#define MQTT_TOPIC_CONFIG_OPTIMAL_STATUS "mushroom_farm/config/optimal/status"
 
 // --- MQTT TOPIC DEFINITIONS ---
 // Sensor data topics
@@ -54,6 +56,11 @@ const float OPTIMAL_SOIL_MAX = 70.0;
 // Relay control topics
 #define MQTT_TOPIC_RELAYS_CONTROL "mushroom_farm/relays/control"
 #define MQTT_TOPIC_RELAYS_STATUS "mushroom_farm/relays/status"
+
+// Relay periodic schedule topics (per-relay on/off cycling on the ESP8266,
+// persisted to its NVS/EEPROM - e.g. fans 20 min ON/20 OFF, lighting 12 h ON/OFF)
+#define MQTT_TOPIC_RELAYS_SCHEDULE "mushroom_farm/relays/schedule"
+#define MQTT_TOPIC_RELAYS_SCHEDULE_STATUS "mushroom_farm/relays/schedule/status"
 
 // Fan control topics (for ESP8266 fan controller)
 #define MQTT_TOPIC_FAN_CONTROL "mushroom_farm/fans/control"
