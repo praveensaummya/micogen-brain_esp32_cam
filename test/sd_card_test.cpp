@@ -105,14 +105,13 @@ void testSDCardWriting() {
     testData.dht22_temperature = 26.0;
     testData.dht22_humidity = 58.0;
     testData.dht22_valid = true;
-    testData.soil_moisture = 45.0;
+    testData.soil_moisture_raw = 2048; // mid-scale raw ADC (Soil Moisture v2)
     testData.ds18b20_temp = 25.8;
     testData.ens_tvoc = 150;
     testData.ens_eco2 = 400;
     testData.ens_aqi = 2;
     testData.ldr_light_percentage = 75.5;
-    testData.ldr_raw_value = 2048;
-    testData.ldr_digital_value = 1;
+    testData.ldr_raw_value = 2048.0f; // LDR v2: raw + light % (digital removed)
     strcpy(testData.status, "Test");
     
     String csvLine = String(testData.timestamp) + "," +
@@ -122,20 +121,19 @@ void testSDCardWriting() {
                      String(testData.dht22_temperature, 2) + "," +
                      String(testData.dht22_humidity, 2) + "," +
                      String(testData.dht22_valid ? 1 : 0) + "," +
-                     String(testData.soil_moisture, 2) + "," +
+                     String((int)testData.soil_moisture_raw) + "," +
                      String(testData.ds18b20_temp, 2) + "," +
                      String(testData.ens_tvoc) + "," +
                      String(testData.ens_eco2) + "," +
                      String(testData.ens_aqi) + "," +
                      String(testData.ldr_light_percentage, 2) + "," +
-                     String(testData.ldr_raw_value) + "," +
-                     String(testData.ldr_digital_value) + "," +
+                     String(testData.ldr_raw_value, 1) + "," +
                      String(testData.status);
     
     String sensorFilename = "/sensor_test.csv";
     File sensorFile = SD_MMC.open(sensorFilename, FILE_WRITE);
     if (sensorFile) {
-        sensorFile.println("Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,LDR_Digital_Value,Status");
+        sensorFile.println("Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture_Raw,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,Status");
         sensorFile.println(csvLine);
         sensorFile.flush();
         sensorFile.close();

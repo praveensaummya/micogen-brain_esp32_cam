@@ -17,9 +17,7 @@ private:
     bool validateTemperature(float temp) const;
     bool validateHumidity(float humidity) const;
     bool validateSoilMoisture(float soil) const;
-    bool validateLDRLight(float ldrLight) const;
-    bool validateLDRRaw(int ldrRaw) const;
-    bool validateLDRDigital(int ldrDigital) const;
+    bool validateLDRRaw(float ldrRaw) const;
     
     // Processing methods
     float calculateGrowingConditionsScore(const sensor_data_t& data) const;

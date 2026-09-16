@@ -103,8 +103,8 @@ Written by the brain's `sd_card.cpp` (`createDataFile()` header + `formatSensorD
 
 ```
 Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,
-Soil_Moisture,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,
-LDR_Digital_Value,Status,Sensor_Online,Actuator_Online,Relay_Mask,Fan1_Target,Fan1_RPM,
+Soil_Moisture_Raw,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,
+LDR_Raw_Value,Status,Sensor_Online,Actuator_Online,Relay_Mask,Fan1_Target,Fan1_RPM,
 Fan2_Target,Fan2_RPM,Sched_Active_Mask,Sched_Phase_Mask
 ```
 
@@ -114,11 +114,11 @@ Fan2_Target,Fan2_RPM,Sched_Active_Mask,Sched_Phase_Mask
 | `AHT21_Temp` / `AHT21_Humidity`                               | float, °C / %           | ① sensors/data              | primary temp/humidity sensor                                          |
 | `AHT21_Valid` / `DHT22_Valid`                                 | 0/1                      | ①                           | sender-side validity check                                            |
 | `DHT22_Temp` / `DHT22_Humidity`                               | float, °C / %           | ①                           | secondary/backup sensor                                               |
-| `Soil_Moisture`                                                 | float, %                 | ①                           |                                                                       |
+| `Soil_Moisture_Raw`                                             | int, 0–4095 raw ADC      | ①                           | Soil Moisture v2: uncalibrated raw ADC (0 = dry, 4095 = saturated)    |
 | `DS18B20_Temp`                                                  | float, °C               | ①                           | 1-Wire                                                                |
 | `ENS_TVOC` / `ENS_ECO2`                                       | uint16, ppb / ppm        | ①                           | ENS160 air quality                                                    |
 | `ENS_AQI`                                                       | uint8 (1–5 UBA)         | ①                           |                                                                       |
-| `LDR_Light_Percent` / `LDR_Raw_Value` / `LDR_Digital_Value` | float % / 0–4095 / 0–1 | ①                           | light level                                                           |
+| `LDR_Light_Percent` / `LDR_Raw_Value`                           | float % / float raw ADC  | ①                           | LDR v2: raw + derived light % (digital 0–1 removed)                   |
 | `Status`                                                        | string                   | ①                           | node-reported status ("OK")                                           |
 | `Sensor_Online`                                                 | 0/1                      | brain`node_status`         | ① alive: LWT connected**and** `sensors/data` seen < 60 s ago |
 | `Actuator_Online`                                               | 0/1                      | brain`node_status`         | ③ alive: status traffic (`fans/status` etc.) seen < 45 s ago       |

@@ -33,14 +33,13 @@ void SerialHandler::showStatus() const {
                       receivedData->dht22_valid ? "OK" : "ERROR");
         Serial.printf("DHT22 Humidity: %.1f%% %s\n", receivedData->dht22_humidity,
                       receivedData->dht22_valid ? "OK" : "ERROR");
-        Serial.printf("Soil Moisture: %.1f%%\n", receivedData->soil_moisture);
+        Serial.printf("Soil Moisture: %d (raw ADC)\n", (int)receivedData->soil_moisture_raw);
         Serial.printf("DS18B20: %.1f°C\n", receivedData->ds18b20_temp);
         Serial.printf("ENS160 TVOC: %d\n", receivedData->ens_tvoc);
         Serial.printf("ENS160 eCO2: %d\n", receivedData->ens_eco2);
         Serial.printf("ENS160 AQI: %d\n", receivedData->ens_aqi);
         Serial.printf("LDR Light: %.1f%%\n", receivedData->ldr_light_percentage);
-        Serial.printf("LDR Raw: %d\n", receivedData->ldr_raw_value);
-        Serial.printf("LDR Digital: %d\n", receivedData->ldr_digital_value);
+        Serial.printf("LDR Raw: %.1f\n", receivedData->ldr_raw_value);
         Serial.printf("Status: %s\n", receivedData->status);
         
         if (dataProcessor) {
@@ -70,14 +69,13 @@ void SerialHandler::showTestData() {
     receivedData->dht22_temperature = 22.3;
     receivedData->dht22_humidity = 64.8;
     receivedData->dht22_valid = true;
-    receivedData->soil_moisture = 55.0;
+    receivedData->soil_moisture_raw = 2048; // mid-scale raw ADC (Soil Moisture v2)
     receivedData->ds18b20_temp = 22.1;
     receivedData->ens_tvoc = 120;
     receivedData->ens_eco2 = 450;
     receivedData->ens_aqi = 2;
     receivedData->ldr_light_percentage = 75.5;
-    receivedData->ldr_raw_value = 2048;
-    receivedData->ldr_digital_value = 1;
+    receivedData->ldr_raw_value = 2048.0f; // LDR v2: raw + light % (digital removed)
     strcpy(receivedData->status, "TEST");
     receivedData->timestamp = millis() / 1000;
     

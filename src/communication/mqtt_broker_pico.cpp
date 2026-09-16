@@ -298,29 +298,34 @@ void PicoMQTTBroker::handleSensorData(const char* topic, const char* payload) {
     sensorData.dht22_temperature = doc["dht22"]["temperature"].as<float>();
     sensorData.dht22_humidity = doc["dht22"]["humidity"].as<float>();
     sensorData.dht22_valid = doc["dht22"]["valid"].as<bool>();
-    sensorData.soil_moisture = doc["soil_moisture"].as<float>();
+    // Soil Moisture v2: the farm node reports the raw ADC value (0-4095 on
+    // its 12-bit ESP32 ADC; 0 = dry soil, 4095 = saturated soil) - no percent
+    // conversion anymore. The wire key stays "soil_moisture".
+    sensorData.soil_moisture_raw = doc["soil_moisture"].as<float>();
     sensorData.ds18b20_temp = doc["ds18b20_temp"].as<float>();
     sensorData.ens_tvoc = doc["ens"]["tvoc"].as<uint16_t>();
     sensorData.ens_eco2 = doc["ens"]["eco2"].as<uint16_t>();
     sensorData.ens_aqi = doc["ens"]["aqi"].as<uint8_t>();
+    // LDR v2: raw ADC value + farm-derived light percentage (the digital 0/1
+    // field was removed from the pipeline). Parsed as float.
     sensorData.ldr_light_percentage = doc["ldr"]["light_percentage"].as<float>();
-    sensorData.ldr_raw_value = doc["ldr"]["raw_value"].as<int>();
-    sensorData.ldr_digital_value = doc["ldr"]["digital_value"].as<int>();
+    sensorData.ldr_raw_value = doc["ldr"]["raw_value"].as<float>();
     strcpy(sensorData.status, doc["status"].as<const char*>());
     
     // Process the sensor data
     dataProcessor.processData(sensorData);
     
     // Log received data
-    Serial.printf("Processed sensor data - Temp: %.1f°C, Humidity: %.1f%%, Soil: %.1f%%\n",
-                  sensorData.aht21_temperature, sensorData.aht21_humidity, sensorData.soil_moisture);
+    Serial.printf("Processed sensor data - Temp: %.1f°C, Humidity: %.1f%%, Soil raw: %d\n",
+                  sensorData.aht21_temperature, sensorData.aht21_humidity,
+                  (int)sensorData.soil_moisture_raw);
     Serial.printf("DHT22: Temp: %.1f°C, Humidity: %.1f%%\n",
                   sensorData.dht22_temperature, sensorData.dht22_humidity);
     Serial.printf("DS18B20: Temp: %.1f°C\n", sensorData.ds18b20_temp);
     Serial.printf("ENS160: TVOC: %d, eCO2: %d, AQI: %d\n",
                   sensorData.ens_tvoc, sensorData.ens_eco2, sensorData.ens_aqi);
-    Serial.printf("LDR: Light: %.1f%%, Raw: %d, Digital: %d\n",
-                  sensorData.ldr_light_percentage, sensorData.ldr_raw_value, sensorData.ldr_digital_value);
+    Serial.printf("LDR: Light: %.1f%%, Raw: %.1f\n",
+                  sensorData.ldr_light_percentage, sensorData.ldr_raw_value);
     Serial.printf("Status: %s\n", sensorData.status);
 }
 

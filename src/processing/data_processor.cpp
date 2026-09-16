@@ -19,8 +19,9 @@ float DataProcessor::calculateGrowingConditionsScore(const sensor_data_t& data) 
         score += 40.0f;
     }
     
-    // Soil moisture contribution (20 points max)
-    if (data.soil_moisture >= GrowingConfig::soilMin() && data.soil_moisture <= GrowingConfig::soilMax()) {
+    // Soil moisture contribution (20 points max) - Soil Moisture v2 reports
+    // the raw ADC value (0-4095), compared against the raw-scale setpoints
+    if (data.soil_moisture_raw >= GrowingConfig::soilMin() && data.soil_moisture_raw <= GrowingConfig::soilMax()) {
         score += 20.0f;
     }
     
@@ -66,10 +67,9 @@ String DataProcessor::getValidationReport(const sensor_data_t& data) const {
     report += data.dht22_valid ? "OK" : "ERROR";
     report += "\n";
     
-    report += "Soil Moisture: " + String(data.soil_moisture, 1) + "% OK\n";
+    report += "Soil Moisture (raw ADC): " + String((int)data.soil_moisture_raw) + " OK\n";
     report += "LDR Light: " + String(data.ldr_light_percentage, 1) + "% OK\n";
-    report += "LDR Raw: " + String(data.ldr_raw_value) + " OK\n";
-    report += "LDR Digital: " + String(data.ldr_digital_value) + " OK\n";
+    report += "LDR Raw: " + String(data.ldr_raw_value, 1) + " OK\n";
     
     report += "Growing Conditions Score: " + String(calculateGrowingConditionsScore(data), 0) + "/100\n";
     

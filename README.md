@@ -91,7 +91,10 @@ brain_esp32_cam/
 |-----------|---------|---------|--------|
 | Temperature | 18°C | 24°C | 40 points |
 | Humidity | 60% | 80% | 40 points |
-| Soil Moisture | 40% | 70% | 20 points |
+| Soil Moisture (raw ADC) | 1600 | 2900 | 20 points |
+
+Soil values are raw 12-bit ADC counts from the Soil Moisture v2 sensor
+(0 = dry, 4095 = saturated, higher = wetter) - no percent calibration.
 
 ## Building and Flashing
 
@@ -138,10 +141,10 @@ Access logged sensor data via FTP:
 ### Environmental
 - **DS18B20** - Waterproof temperature sensor
 - **ENS160** - Air quality sensor (TVOC, eCO2, AQI)
-- **LDR** - Light dependent resistor (light intensity percentage)
+- **LDR** - Light dependent resistor (raw ADC + light %)
 
 ### Agriculture
-- **Soil Moisture** - Capacitive soil moisture sensor
+- **Soil Moisture v2** - Capacitive soil moisture sensor (raw ADC 0-4095)
 
 ## Data Logging Format
 
@@ -149,8 +152,8 @@ CSV files are stored on SD card with the following columns:
 
 ```
 Timestamp, AHT21_Temp, AHT21_Humidity, AHT21_Valid, DHT22_Temp, DHT22_Humidity,
-DHT22_Valid, Soil_Moisture, DS18B20_Temp, ENS_TVOC, ENS_ECO2, ENS_AQI,
-LDR_Light_Percent, LDR_Raw_Value, LDR_Digital_Value, Status
+DHT22_Valid, Soil_Moisture_Raw, DS18B20_Temp, ENS_TVOC, ENS_ECO2, ENS_AQI,
+LDR_Light_Percent, LDR_Raw_Value, Status
 ```
 
 Files are automatically rotated every 5 minutes.

@@ -198,8 +198,10 @@ bool createDataFile(const String& filename) {
         return false;
     }
     
-    // Write CSV header
-    String header = "Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,LDR_Digital_Value,Status";
+    // Write CSV header. Soil_Moisture_Raw = raw ADC value from Soil Moisture
+    // v2 (0-4095; 0 = dry soil, 4095 = saturated soil) - no percent mapping.
+    // LDR: raw ADC value + farm-derived light % (digital 0/1 removed).
+    String header = "Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture_Raw,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,Status";
     // Live farm-state columns: node liveness + relay/fan/schedule state at write time
     header += NodeStatus::csvHeaderFragment();
     
@@ -219,14 +221,13 @@ void formatSensorData(const sensor_data_t& data, String& csvLine) {
               String(data.dht22_temperature, 2) + "," +
               String(data.dht22_humidity, 2) + "," +
               String(data.dht22_valid ? 1 : 0) + "," +
-              String(data.soil_moisture, 2) + "," +
+              String((int)data.soil_moisture_raw) + "," +
               String(data.ds18b20_temp, 2) + "," +
               String(data.ens_tvoc) + "," +
               String(data.ens_eco2) + "," +
               String(data.ens_aqi) + "," +
               String(data.ldr_light_percentage, 2) + "," +
-              String(data.ldr_raw_value) + "," +
-              String(data.ldr_digital_value) + "," +
+              String(data.ldr_raw_value, 1) + "," +
               String(data.status);
     // Live farm-state snapshot: node liveness, relay states, fan speeds/RPM,
     // schedule active flags and phases - at the time this row was written

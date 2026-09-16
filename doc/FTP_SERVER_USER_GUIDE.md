@@ -268,20 +268,20 @@ Monitor FTP server activity through Serial Monitor:
 
 ### Sensor Data CSV Structure
 ```csv
-Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,LDR_Digital_Value,Status
-2024-12-01 14:30:01,24.5,65.2,1,25.1,64.8,1,45.3,24.2,120,400,75,78.5,2048,1,ACTIVE
-2024-12-01 14:30:06,24.6,65.1,1,25.2,64.7,1,45.1,24.3,125,405,76,78.3,2050,1,ACTIVE
+Timestamp,AHT21_Temp,AHT21_Humidity,AHT21_Valid,DHT22_Temp,DHT22_Humidity,DHT22_Valid,Soil_Moisture_Raw,DS18B20_Temp,ENS_TVOC,ENS_ECO2,ENS_AQI,LDR_Light_Percent,LDR_Raw_Value,Status
+2024-12-01 14:30:01,24.5,65.2,1,25.1,64.8,1,1843,24.2,120,400,75,78.5,2048.0,ACTIVE
+2024-12-01 14:30:06,24.6,65.1,1,25.2,64.7,1,1838,24.3,125,405,76,78.3,2050.0,ACTIVE
 ```
 
 ### Field Descriptions
 - **Timestamp**: ISO format date and time
 - **AHT21_Temp/Humidity**: Temperature and humidity from AHT21 sensor
 - **DHT22_Temp/Humidity**: Temperature and humidity from DHT22 sensor  
-- **Soil_Moisture**: Soil moisture percentage (0-100%)
+- **Soil_Moisture_Raw**: Raw soil moisture ADC value (0-4095; 0 = dry, 4095 = saturated)
 - **DS18B20_Temp**: Temperature from DS18B20 waterproof sensor
 - **ENS_TVOC/ECO2/AQI**: Air quality measurements
-- **LDR_Light_Percent**: Light level percentage
-- **LDR_Raw/Digital_Value**: Raw sensor readings
+- **LDR_Light_Percent**: Light level percentage (derived from the raw value)
+- **LDR_Raw_Value**: Raw LDR ADC value (0-4095) - the digital 0/1 field was removed (LDR v2)
 - **Status**: System status (ACTIVE/ERROR/SLEEP)
 
 ---

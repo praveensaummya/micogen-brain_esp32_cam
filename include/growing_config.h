@@ -11,7 +11,9 @@
  * the cloud MQTT bridge) publishes
  *   mushroom_farm/config/optimal
  *     {"temp_min":18,"temp_max":24,"hum_min":60,"hum_max":80,
- *      "soil_min":40,"soil_max":70}
+ *      "soil_min":1600,"soil_max":2900}
+ *   Soil setpoints are on the Soil Moisture v2 raw ADC scale (0-4095 on the
+ *   ESP32 12-bit ADC; 0 = dry soil, 4095 = saturated soil - higher is wetter).
  *   or {"get":true} to read back the current setpoints, which are published
  *     (retained) on mushroom_farm/config/optimal/status.
  * Values survive hub reboot and are applied to the growing-conditions score

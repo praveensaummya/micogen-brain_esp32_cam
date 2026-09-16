@@ -31,18 +31,19 @@ const float HUMIDITY_MIN = 0.0;
 const float HUMIDITY_MAX = 100.0;
 const float SOIL_MIN = 0.0;
 const float SOIL_MAX = 100.0;
+// LDR: raw ADC value + farm-derived light % (the digital 0/1 field was
+// removed from the pipeline)
 const float LDR_LIGHT_MIN = 0.0;
 const float LDR_LIGHT_MAX = 100.0;
 const int LDR_RAW_MIN = 0;
 const int LDR_RAW_MAX = 4095;
-const int LDR_DIGITAL_MIN = 0;
-const int LDR_DIGITAL_MAX = 1;
 
 // --- OPTIMAL GROWING CONDITIONS ---
 // Removed: setpoints are now configured from the dashboard over MQTT
 // (mushroom_farm/config/optimal), persisted in the hub's NVS, and evaluated
 // by data_processor via the growing_config module. Defaults: temp 18-24 C,
-// humidity 60-80 %, soil 40-70 %.
+// humidity 60-80 %, soil 1600-2900 raw ADC (Soil Moisture v2 reports the
+// uncalibrated 12-bit ADC value 0-4095; 0 = dry, 4095 = saturated).
 
 // --- CONFIG TOPICS (dashboard <-> hub) ---
 #define MQTT_TOPIC_CONFIG_OPTIMAL "mushroom_farm/config/optimal"
