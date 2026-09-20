@@ -235,11 +235,19 @@ Bitmask examples: `Relay_Mask = 60` (0b00111100) → relays 2,3,4,5 ON; `Sched_A
 
 Keep the local ESP32 broker as edge aggregator; add a bridge rather than making sensors internet-facing.
 
-**Option A — Firebase (matches mr_farm branch intent):**
-Node.js bridge service (`mqtt` client + `firebase-admin`) subscribes to LAN topics, writes each message to a Firestore `telemetry` collection, maintains a `latest/farm` doc for instant app loads, and sends FCM push alerts on threshold violations. Cloud-side commands written to Firestore get republished back to `mushroom_farm/relays/control`, closing the control loop without exposing devices. Run under `pm2` on a Raspberry Pi or cheap VPS.
+**✅ Decided — Supabase (design: `SUPABASE_INTEGRATION.md`):**
+No VPS, no RPi, no MQTT bridge service — Supabase is the only cloud dependency. The hub
+talks to Supabase directly over REST: telemetry batches go to `POST /rest/v1/sensor_readings`,
+and dashboard commands land in a `commands` table that the hub polls
+(`GET /rest/v1/commands?status=pending`) and re-publishes onto the existing LAN MQTT topics
+(`relays/control`, `fans/control`, …), closing the control loop without exposing devices.
+The Next.js dashboard subscribes via Supabase Realtime for instant updates.
+~~Firebase RTDB/Firestore bridge~~ (the former `cloud_achitect.md` design) was dropped in
+favor of Supabase.
 
-**Option B — Managed MQTT:**
-HiveMQ Cloud / EMQX Cloud free tier with Mosquitto LAN↔cloud bridging (bidirectional topic prefixes, TLS on 8883) plus Node-RED for rules/alerts/dashboard. Least firmware change, fastest to stand up.
+**Later if needed:** managed MQTT (HiveMQ Cloud / EMQX Cloud + Mosquitto bridge) only if
+sub-second push latency becomes a requirement — the 5 s command poll is fine for
+relay/schedule control.
 
 **Preconditions before scaling out:**
 
@@ -282,6 +290,6 @@ HiveMQ Cloud / EMQX Cloud free tier with Mosquitto LAN↔cloud bridging (bidirec
 - [x] **swor NVS config ownership** — new `nvs_config` module owns the EEPROM region:
   schedules (unchanged layout, existing saves stay valid) **+ fan speeds now persisted too**
   (restored at boot, saved on every MQTT/serial change) ✅
-- [ ] Add cloud bridge (Firebase per branch intent) and dashboard app
+- [ ] Add cloud bridge (Supabase — per `SUPABASE_INTEGRATION.md`) and dashboard app
 - [ ] Unify shared constants into one synced header set across repos
 - [ ] Decide camera fate (issue #6): implement capture or rename repo / drop SD_MMC 1-bit pin risk

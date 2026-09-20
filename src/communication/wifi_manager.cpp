@@ -1,6 +1,7 @@
 #include "wifi_manager.h"
 #include <WiFi.h>
 #include "mqtt_config.h"
+#include "wifi_provisioner.h"
 #include "time.h"
 
 namespace FarmWiFi {
@@ -18,7 +19,7 @@ bool init() {
 
     Serial.println("📶 [WiFiManager] Initializing Wi-Fi (AP_STA)...");
     Serial.printf("   ├─ Farm AP SSID : %s\n", MQTT_BROKER_SSID);
-    Serial.printf("   └─ Uplink SSID  : %s\n", WIFI_SSID);
+    Serial.printf("   └─ Uplink SSID  : %s (from NVS)\n", WifiProvision::getSsid());
 
     // Avoid silently restoring stale credentials from NVS
     WiFi.persistent(false);
@@ -45,10 +46,16 @@ bool init() {
     }
     Serial.println("✅ [WiFiManager] Farm AP ready: " + WiFi.softAPIP().toString());
 
-    // Kick off the home-router uplink NON-BLOCKING. If the router is absent
-    // this simply stays disconnected and maintain() keeps retrying - the AP
-    // and the broker are unaffected either way.
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    // Kick off the home-router uplink NON-BLOCKING with the credentials
+    // stored in NVS (WifiProvision; seeded from secrets.h on first boot).
+    // If the router is absent this simply stays disconnected and maintain()
+    // keeps retrying - the AP and the broker are unaffected either way.
+    if (WifiProvision::getSsid()[0] != '\0') {
+        WiFi.begin(WifiProvision::getSsid(), WifiProvision::getPassword());
+    } else {
+        Serial.println("⚠️ [WiFiManager] No uplink credentials stored - "
+                       "configure at http://192.168.4.1 (farm AP) or serial 'WIFI SET'");
+    }
 
     // Configure NTP as soon as we have a clock source available over the link
     configTime(GMT_OFFSET, DAYLIGHT_OFFSET, NTP_SERVER);
@@ -116,8 +123,13 @@ void maintain() {
         Serial.println("⚠️ [WiFiManager] STA interface off - re-enabling (AP untouched)");
         WiFi.enableSTA(true);
     } else if (WiFi.status() != WL_CONNECTED) {
-        Serial.println("⚠️ [WiFiManager] STA not connected - triggering reconnect");
-        WiFi.reconnect();
+        if (WifiProvision::getSsid()[0] == '\0') {
+            // No uplink credentials configured - stay idle; the farm AP and
+            // the config portal remain reachable for provisioning.
+        } else {
+            Serial.println("⚠️ [WiFiManager] STA not connected - triggering reconnect");
+            WiFi.reconnect();
+        }
     }
 }
 

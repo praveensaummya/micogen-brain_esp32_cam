@@ -61,16 +61,23 @@ void begin() {
     s_soilMin = prefs.getFloat("oSMin", DEF_SOIL_MIN);
     s_soilMax = prefs.getFloat("oSMax", DEF_SOIL_MAX);
     const bool soilRawStamped = prefs.getBool(NVS_SOIL_RAW_FLAG, false);
+    // Legacy percent setpoints only exist if the keys were written by an
+    // older firmware. On a fresh device the defaults above are already raw.
+    const bool soilKeysExist = prefs.isKey("oSMin") && prefs.isKey("oSMax");
     prefs.end();
 
     // One-time migration: setpoints stored before Soil Moisture v2 are on the
     // percent scale (0-100). Convert them to the raw ADC scale so stale NVS
     // values don't silently break the growing-conditions scoring.
     if (!soilRawStamped) {
-        s_soilMin = soilPercentToRaw(s_soilMin);
-        s_soilMax = soilPercentToRaw(s_soilMax);
+        if (soilKeysExist) {
+            s_soilMin = soilPercentToRaw(s_soilMin);
+            s_soilMax = soilPercentToRaw(s_soilMax);
+            Serial.println("🌱 Soil setpoints migrated from % to raw ADC scale (Soil Moisture v2)");
+        }
+        // Fresh NVS (keys absent): defaults are already on the raw scale -
+        // just write the stamp so this block never runs again.
         saveToNvs();
-        Serial.println("🌱 Soil setpoints migrated from % to raw ADC scale (Soil Moisture v2)");
     }
 
     Serial.printf("🌱 Growing conditions loaded from NVS: temp %.1f-%.1f C, hum %.1f-%.1f%%, soil %.0f-%.0f (raw ADC)\n",

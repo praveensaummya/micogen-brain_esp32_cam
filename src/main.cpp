@@ -8,6 +8,7 @@
 #include "config.h"
 #include "relay_command.h"
 #include "wifi_manager.h"
+#include "wifi_provisioner.h"
 #include "node_status.h"
 #include "growing_config.h"
 #include "ESP32FtpServer_MMC.h"
@@ -44,6 +45,10 @@ bool controlAllRelays(uint8_t command, uint32_t durationMs = 0);
 // Forward declarations for fan control functions
 bool setFanSpeed(uint8_t fanIndex, uint8_t speed);
 
+// Forward declarations for Wi-Fi provisioning serial command handler
+// (raw-case: Wi-Fi SSIDs and passwords are case-sensitive)
+void handleWifiProvisionCommand(String args);
+
 // Forward declarations for time functions
 void initNtpTime();
 bool syncNtpTime();
@@ -61,6 +66,11 @@ void setup() {
     // broker starts so the scoring uses the persisted setpoints from row one)
     GrowingConfig::begin();
     
+    // Load the Wi-Fi uplink credentials from NVS BEFORE FarmWiFi::init()
+    // (first boot seeds the compile-time defaults from secrets.h, so the
+    // stored SSID is what the STA joins from now on - no more hardcoding).
+    WifiProvision::load();
+
     // *** 1. Wi-Fi MUST be initialized first ***
     // wifi_manager owns the entire Wi-Fi lifecycle: WIFI_AP_STA + farm softAP
     // are started ONCE here, before any other subsystem touches Wi-Fi, so no
@@ -70,6 +80,17 @@ void setup() {
     if (!FarmWiFi::init()) {
         Serial.println("❌ Farm AP failed to start - broker will have no network!");
         // Continue anyway: SD card logging still works without network
+    }
+
+    // Wi-Fi config portal: serves http://192.168.4.1 on the farm AP. Joining
+    // "MushroomFarm_AP" from a phone/laptop pops the page (captive portal) to
+    // view status or change the internet-uplink Wi-Fi (stored in NVS, applied
+    // immediately, no reflash). The farm AP + broker are never interrupted.
+    if (!WifiProvision::startPortal()) {
+        Serial.println("❌ Wi-Fi config portal failed to start (port 80 / DNS)");
+    } else {
+        Serial.println("🌐 Wi-Fi config portal ready: http://" +
+                       WiFi.softAPIP().toString() + "/ (join the farm AP)");
     }
     
     // 2. Initialize SD card (uses STA uplink only via FarmWiFi helpers)
@@ -124,6 +145,9 @@ void loop() {
     
     // Keep the farm AP + STA uplink healthy (never downgrades Wi-Fi mode)
     FarmWiFi::maintain();
+    
+    // Serve the Wi-Fi config portal (HTTP :80 + captive-portal DNS on the AP)
+    WifiProvision::handle();
     
     // Handle FTP server connections and commands
     #if FTP_SERVER_ENABLED
@@ -236,6 +260,10 @@ bool setFanSpeed(uint8_t fanIndex, uint8_t speed) {
  *   RELAY ALL ON        - Turn on all relays
  *   RELAY ALL OFF       - Turn off all relays
  *   FAN <1,2,255> <0-100> - Set fan speed (1=Fan1, 2=Fan2, 255=Both)
+ *   WIFI                - Show Wi-Fi uplink status + portal info
+ *   WIFI SET <ssid> <password> - Change uplink Wi-Fi (NVS, applies now)
+ *   WIFI SCAN           - Scan for nearby networks
+ *   WIFI CLEAR          - Revert to firmware-default Wi-Fi credentials
  *   STATUS              - Show system status
  *   HELP                - Show available commands
  */
@@ -243,6 +271,16 @@ void handleSerialCommands() {
     if (Serial.available() > 0) {
         String command = Serial.readStringUntil('\n');
         command.trim();
+        
+        // WIFI commands are parsed from the RAW line BEFORE upper-casing:
+        // Wi-Fi SSIDs and passwords are case-sensitive and must not be
+        // mangled by the CLI's toUpperCase().
+        if (command == "WIFI" || command.startsWith("WIFI ")) {
+            Serial.println("Command: " + command);
+            handleWifiProvisionCommand(command.substring(4));
+            return;
+        }
+        
         command.toUpperCase();
         
         if (command.length() == 0) return;
@@ -442,6 +480,10 @@ void handleSerialCommands() {
             Serial.println("  SCHEDULE <0-7|ALL> CLEAR - Disable relay periodic cycle");
             Serial.println("  SCHEDULE ?            - Read back actuator schedule configs");
             Serial.println("  FAN <1,2,255> <0-100>  - Set fan speed (1/2/255)");
+            Serial.println("  WIFI                  - Show Wi-Fi uplink status + portal info");
+            Serial.println("  WIFI SET <ssid> <pass>- Change uplink Wi-Fi (saved to NVS, applies now)");
+            Serial.println("  WIFI SCAN             - Scan for nearby networks");
+            Serial.println("  WIFI CLEAR            - Revert to firmware-default Wi-Fi credentials");
             Serial.println("  STATUS                - Show system status");
             Serial.println("  HELP                  - Show this help");
         } else if (command.startsWith("FAN")) {
@@ -472,6 +514,66 @@ void handleSerialCommands() {
         } else {
             Serial.println("❌ Unknown command. Type HELP for available commands.");
         }
+    }
+}
+
+// --- Wi-Fi Provisioning CLI ---
+
+/**
+ * @brief Handle the serial 'WIFI' commands (invoked with raw letter case
+ *        preserved - SSIDs/passwords are case-sensitive).
+ *   WIFI                       - status summary + config-portal info
+ *   WIFI SET <ssid> <password> - save + apply new uplink credentials
+ *                                (SSID = first token, the rest is the
+ *                                password so spaces in passwords are OK)
+ *   WIFI SCAN                  - blocking scan, JSON list
+ *   WIFI CLEAR                 - wipe NVS, revert to firmware defaults
+ */
+void handleWifiProvisionCommand(String args) {
+    args.trim();
+
+    if (args.isEmpty()) {
+        const bool staUp = (WiFi.getMode() & WIFI_STA) && WiFi.status() == WL_CONNECTED;
+        Serial.println("=== Wi-Fi Uplink ===");
+        Serial.printf("SSID (stored in NVS) : %s [%s]\n",
+                      WifiProvision::getSsid(),
+                      strcmp(WifiProvision::getSsid(), WIFI_SSID) == 0 ? "firmware default" : "custom");
+        Serial.printf("State                : %s\n", staUp ? "connected" : "not connected");
+        Serial.printf("IP / RSSI            : %s / %d dBm\n",
+                      staUp ? WiFi.localIP().toString().c_str() : "-",
+                      staUp ? WiFi.RSSI() : 0);
+        Serial.printf("Farm AP              : %s @ %s (%u clients)\n",
+                      MQTT_BROKER_SSID, WiFi.softAPIP().toString().c_str(),
+                      WiFi.softAPgetStationNum());
+        Serial.println("Config portal        : join the farm AP, then open http://192.168.4.1/");
+        Serial.println("Commands             : WIFI SET <ssid> <password> | WIFI SCAN | WIFI CLEAR");
+        Serial.println("JSON: " + WifiProvision::statusJson());
+    } else if (args == "SCAN") {
+        Serial.println(WifiProvision::scanJson());
+    } else if (args == "CLEAR") {
+        if (WifiProvision::clearCredentials()) {
+            Serial.printf("✅ Uplink reverted to firmware default '%s' - reconnecting...\n",
+                          WifiProvision::getSsid());
+        } else {
+            Serial.println("❌ Failed to clear Wi-Fi credentials");
+        }
+    } else if (args.startsWith("SET")) {
+        const String rest = args.length() > 3 ? args.substring(4) : String();
+        const int spacePos = rest.indexOf(' ');
+        if (spacePos <= 0) {
+            Serial.println("❌ Usage: WIFI SET <ssid> <password>  (SSID = first token; the rest is the password, spaces allowed)");
+            return;
+        }
+        const String ssid = rest.substring(0, spacePos);
+        const String password = rest.substring(spacePos + 1);
+        if (WifiProvision::setCredentials(ssid, password)) {
+            Serial.printf("✅ Saved uplink SSID '%s' to NVS - connecting now (watch STATUS/WIFI)\n",
+                          WifiProvision::getSsid());
+        } else {
+            Serial.println("❌ Invalid credentials (SSID 1-32 chars, password max 64; empty password = open network)");
+        }
+    } else {
+        Serial.println("❌ Unknown WIFI command. Use: WIFI | WIFI SET <ssid> <password> | WIFI SCAN | WIFI CLEAR");
     }
 }
 
