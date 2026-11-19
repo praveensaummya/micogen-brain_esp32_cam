@@ -479,7 +479,8 @@ void handleSerialCommands() {
             Serial.println("  SCHEDULE <0-7|ALL> <on> <off> FAN <1|2|255> <0-100> - Cycle + fan speed on ON phase");
             Serial.println("  SCHEDULE <0-7|ALL> CLEAR - Disable relay periodic cycle");
             Serial.println("  SCHEDULE ?            - Read back actuator schedule configs");
-            Serial.println("  FAN <1,2,255> <0-100>  - Set fan speed (1/2/255)");
+            Serial.println("  FAN <1,2,255> <0-100>   - Set fan speed (1/2/255)");
+            Serial.println("  PELTIER ON|OFF           - Control Peltier via relay 0");
             Serial.println("  WIFI                  - Show Wi-Fi uplink status + portal info");
             Serial.println("  WIFI SET <ssid> <pass>- Change uplink Wi-Fi (saved to NVS, applies now)");
             Serial.println("  WIFI SCAN             - Scan for nearby networks");
@@ -509,7 +510,20 @@ void handleSerialCommands() {
                     Serial.println("❌ Invalid fan parameters. Usage: FAN <1,2,255> <0-100>");
                 }
             } else {
-                Serial.println("❌ Usage: FAN <1,2,255> <0-100>");
+                Serial.println("❌ Usage: FAN <1,2,3,255> <0-100>");
+            }
+        } else if (command.startsWith("PELTIER")) {
+            String args = command.substring(7);
+            args.trim();
+            args.toUpperCase();
+            if (args == "ON") {
+                if (turnRelayOn(0)) Serial.println("✅ Peltier ON");
+                else Serial.println("❌ Failed to turn Peltier ON");
+            } else if (args == "OFF") {
+                if (turnRelayOff(0)) Serial.println("✅ Peltier OFF");
+                else Serial.println("❌ Failed to turn Peltier OFF");
+            } else {
+                Serial.println("❌ Usage: PELTIER ON|OFF");
             }
         } else {
             Serial.println("❌ Unknown command. Type HELP for available commands.");

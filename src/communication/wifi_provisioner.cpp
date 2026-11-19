@@ -240,6 +240,12 @@ button.warn{background:#8f2d2d}
 #banner{background:#20402a;border:1px solid #2d8f4e;border-radius:8px;padding:10px;margin:12px 0}
 table{width:100%;font-size:.9rem;border-collapse:collapse}
 td{padding:4px 6px;border-top:1px solid #2c3947}
+.network-list{margin-top:12px;display:grid;gap:8px}
+.network-item{display:flex;justify-content:space-between;align-items:center;text-align:left;width:100%;margin:0;padding:12px;background:#0d1116;border:1px solid #354657;border-radius:8px;color:#e6e6e6}
+.network-item.selected{border-color:#2d8f4e;background:#183323}
+.network-name{font-weight:600;overflow-wrap:anywhere}
+.network-meta{font-size:.8rem;color:#9fb3c8;white-space:nowrap;margin-left:10px}
+#scanStatus{margin-top:10px}
 </style>
 </head><body>
 <h1>🍄 Mushroom Farm Hub - Wi-Fi Setup</h1>
@@ -251,15 +257,17 @@ td{padding:4px 6px;border-top:1px solid #2c3947}
 <div class="card"><b>Change uplink Wi-Fi</b>
 <form method="POST" action="/save">
 <label>Network name (SSID)</label>
-<input type="text" name="ssid" list="nets" maxlength="32" required value="%SSID%">
-<datalist id="nets"></datalist>
+<input type="text" id="ssid" name="ssid" maxlength="32" required value="%SSID%" placeholder="Click a network below or enter its name">
 <label>Password <span class="muted">(leave empty for an open network)</span></label>
-<input type="password" name="pass" maxlength="64">
+<input type="password" id="pass" name="pass" maxlength="64" autocomplete="new-password">
 <button type="submit">💾 Save &amp; connect</button>
 </form>
-<button onclick="scan()">🔍 Scan networks</button>
 <button class="warn" onclick="clearCreds()">♻️ Revert to firmware-default Wi-Fi</button>
-<div class="muted">Saving writes the credentials to NVS and connects immediately - no reboot needed. Farm nodes, the MQTT broker and CSV logging are not interrupted.</div>
+<div class="muted" style="margin-top:14px"><b>Available Wi-Fi networks</b><br>Tap a network to select it, then enter its password above.</div>
+<button type="button" onclick="scan(this)">🔄 Refresh network list</button>
+<div id="scanStatus" class="muted">Tap “Refresh network list” to scan for nearby networks.</div>
+<div id="networkList" class="network-list"></div>
+<div class="muted" style="margin-top:12px">Saving writes the credentials to NVS and connects immediately - no reboot needed. Farm nodes, the MQTT broker and CSV logging are not interrupted.</div>
 </div>
 <script>
 function esc(s){return s==null?"":String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]})}
@@ -278,14 +286,37 @@ document.getElementById("ap").innerHTML=
 "<tr><td>Hub IP</td><td>"+esc(ap.ip)+"</td></tr>"+
 "<tr><td>Clients</td><td>"+ap.stations+"</td></tr>";
 }catch(e){document.getElementById("sta").innerHTML="<tr><td colspan=2 class=bad>status unavailable</td></tr>"}}
-async function scan(){
-const btn=event.target;btn.textContent="Scanning...";
+async function scan(button){
+const btn=button||null;
+const status=document.getElementById("scanStatus");
+const list=document.getElementById("networkList");
+if(btn){btn.textContent="Scanning...";btn.disabled=true;}
+status.textContent="Scanning nearby Wi-Fi networks...";
+list.innerHTML="";
 try{
 const nets=await(await fetch("/scan")).json();
-document.getElementById("nets").innerHTML=
-nets.map(function(n){return"<option value=\""+esc(n.ssid)+"\">"+esc(n.ssid)+" ("+n.rssi+" dBm"+(n.locked?", locked":"")+")</option>"}).join("");
-btn.textContent=nets.length?("Found "+nets.length+" - pick one in the SSID field"):"No networks found";
-}catch(e){btn.textContent="Scan failed"}}
+if(!Array.isArray(nets)||!nets.length){
+status.textContent="No networks found. Move closer to the router and refresh.";
+return;
+}
+status.textContent="Found "+nets.length+" network"+(nets.length===1?"":"s")+". Tap one to select it.";
+list.innerHTML=nets.map(function(n){
+const safe=esc(n.ssid);
+const quality=n.rssi>=-60?"Strong":(n.rssi>=-75?"Good":"Weak");
+return "<button type='button' class='network-item' data-ssid='"+safe+"' onclick='selectNetwork(this)'>"+
+"<span class='network-name'>"+safe+"</span>"+
+"<span class='network-meta'>"+n.rssi+" dBm · "+quality+(n.locked?" · 🔒":" · Open")+"</span></button>";
+}).join("");
+}catch(e){status.textContent="Network scan failed. Please refresh and try again.";}
+finally{if(btn){btn.textContent="🔄 Refresh network list";btn.disabled=false;}}
+}
+function selectNetwork(button){
+document.querySelectorAll(".network-item").forEach(function(item){item.classList.remove("selected");});
+button.classList.add("selected");
+document.getElementById("ssid").value=button.dataset.ssid;
+document.getElementById("pass").focus();
+document.getElementById("scanStatus").textContent="Selected "+button.dataset.ssid+". Enter its password and tap Save & Connect.";
+}
 async function clearCreds(){
 if(!confirm("Revert the uplink to the firmware-default Wi-Fi credentials?"))return;
 const r=await fetch("/clear",{method:"POST"});
