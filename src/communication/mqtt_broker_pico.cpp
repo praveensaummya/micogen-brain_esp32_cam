@@ -75,6 +75,26 @@ bool PicoMQTTBroker::initialize(uint16_t port, const String& id) {
         handleRelayScheduleStatus(topic, payload);
     });
     
+    // Subscribe to full relay status (state, remaining pulse, schedule phase)
+    bool sub6b = mqtt.subscribe(MQTT_TOPIC_RELAYS_STATUS_FULL, [this](const char* topic, const char* payload) {
+        JsonDocument doc;
+        if (deserializeJson(doc, payload)) {
+            Serial.printf("📊 Full relay status (raw): %s\n", payload);
+            return;
+        }
+        Serial.println("=== Relay Full Status ===");
+        for (JsonObject r : doc["relays"].as<JsonArray>()) {
+            uint8_t idx = r["index"];
+            bool state = r["state"];
+            unsigned long rem = r["remaining_ms"];
+            const char* phase = r["schedule"]["phase"];
+            bool sched = r["schedule"]["enabled"];
+            Serial.printf("  Relay %u: %s | remaining=%lums | sched=%s (%s)\n",
+                          idx, state ? "ON" : "OFF", rem, sched ? "enabled" : "disabled", phase);
+        }
+        Serial.println("========================");
+    });
+    
     // Subscribe to the sensor node's LWT status (retained
     // "connected"/"disconnected" - detects sensor node death)
     bool sub7 = mqtt.subscribe(MQTT_TOPIC_SENSORS_STATUS, [this](const char* topic, const char* payload) {

@@ -57,6 +57,7 @@ const int LDR_RAW_MAX = 4095;
 // Relay control topics
 #define MQTT_TOPIC_RELAYS_CONTROL "mushroom_farm/relays/control"
 #define MQTT_TOPIC_RELAYS_STATUS "mushroom_farm/relays/status"
+#define MQTT_TOPIC_RELAYS_STATUS_FULL "mushroom_farm/relays/status/full"
 
 // Relay periodic schedule topics (per-relay on/off cycling on the ESP8266,
 // persisted to its NVS/EEPROM - e.g. fans 20 min ON/20 OFF, lighting 12 h ON/OFF)

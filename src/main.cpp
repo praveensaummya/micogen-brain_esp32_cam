@@ -214,7 +214,14 @@ bool setRelayDuration(uint8_t relayIndex, uint32_t durationMs) {
  */
 bool turnRelayOn(uint8_t relayIndex) {
     Serial.printf("🔧 Turning relay %u ON\n", relayIndex);
-    return mqttBroker.publishRelayCommand(relayIndex, 0, CMD_ON);
+    bool ok = mqttBroker.publishRelayCommand(relayIndex, 0, CMD_ON);
+    // Peltier (relay 3) requires pump (relay 4): start pump 100ms later
+    if (relayIndex == 3 && ok) {
+        delay(100);
+        mqttBroker.publishRelayCommand(4, 0, CMD_ON);
+        Serial.println("🔧 Pump (relay 4) started for peltier");
+    }
+    return ok;
 }
 
 /**
@@ -224,6 +231,11 @@ bool turnRelayOn(uint8_t relayIndex) {
  */
 bool turnRelayOff(uint8_t relayIndex) {
     Serial.printf("🔧 Turning relay %u OFF\n", relayIndex);
+    // Pump (relay 4) cannot turn off while peltier (relay 2) is on
+    if (relayIndex == 4) {
+        mqttBroker.publishRelayCommand(3, 0, CMD_OFF);
+        Serial.println("🔧 Peltier (relay 3) stopped for pump");
+    }
     return mqttBroker.publishRelayCommand(relayIndex, 0, CMD_OFF);
 }
 
