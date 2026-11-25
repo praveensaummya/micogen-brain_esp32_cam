@@ -14,6 +14,7 @@ extern PicoMQTTBroker   mqttBroker;
 
 void SupabaseClient::begin() {
     _tls.setInsecure();
+    _tls.setTimeout(30000);
     _lastPush = millis();
     _lastPoll = millis();
     for (int i = 0; i < 8; i++) _sched[i].valid = false;
@@ -138,6 +139,7 @@ bool SupabaseClient::pushBatch() {
 
     String url = String(SUPABASE_URL) + "/rest/v1/telemetry";
     _https.begin(_tls, url);
+    _https.setTimeout(30000);
     _https.addHeader("Content-Type", "application/json");
     _https.addHeader("apikey", SUPABASE_ANON_KEY);
     _https.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
@@ -159,6 +161,7 @@ bool SupabaseClient::pollRelaySchedules() {
     if (WiFi.status() != WL_CONNECTED) return false;
     String url = String(SUPABASE_URL) + "/rest/v1/relay_schedules?device_id=eq." + String(SUPABASE_DEVICE_ID) + "&select=relay_idx,enabled,on_min,off_min,fan_idx,speed";
     _https.begin(_tls, url);
+    _https.setTimeout(30000);
     _https.addHeader("apikey", SUPABASE_ANON_KEY);
     _https.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
 
@@ -208,6 +211,7 @@ bool SupabaseClient::pollDeviceState() {
     if (WiFi.status() != WL_CONNECTED) return false;
     String url = String(SUPABASE_URL) + "/rest/v1/devices?id=eq." + String(SUPABASE_DEVICE_ID) + "&select=relay_state,fan_speed";
     _https.begin(_tls, url);
+    _https.setTimeout(30000);
     _https.addHeader("apikey", SUPABASE_ANON_KEY);
     _https.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
 
