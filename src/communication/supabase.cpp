@@ -229,6 +229,7 @@ bool SupabaseClient::pollDeviceState() {
             continue;
         }
         Serial.println("✅ Supabase device poll OK");
+        Serial.printf("📥 DB device: relay_state=%d fan_speed=%d\n", relayState, fanSpeed);
 
         DynamicJsonDocument doc(2 * 1024);
         if (deserializeJson(doc, body) != DeserializationError::Ok) return false;
