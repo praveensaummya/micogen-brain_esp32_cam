@@ -211,50 +211,56 @@ bool SupabaseClient::pollRelaySchedules() {
 bool SupabaseClient::pollDeviceState() {
     if (WiFi.status() != WL_CONNECTED) return false;
     String url = String(SUPABASE_URL) + "/rest/v1/devices?id=eq." + String(SUPABASE_DEVICE_ID) + "&select=relay_state,fan_speed";
-    _https.begin(_tls, url);
-    _https.setTimeout(30000);
-    _https.addHeader("apikey", SUPABASE_ANON_KEY);
-    _https.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
 
-    int code = _https.GET();
-    String body;
-    if (code == 200) body = _https.getString();
-    _https.end();
+    for (int attempt = 0; attempt < 2; attempt++) {
+        _https.begin(_tls, url);
+        _https.setTimeout(30000);
+        _https.addHeader("apikey", SUPABASE_ANON_KEY);
+        _https.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
 
-    if (code != 200) {
-        Serial.printf("❌ Supabase device poll failed: HTTP %d\n", code);
-        return false;
-    }
-    Serial.println("✅ Supabase device poll OK");
+        int code = _https.GET();
+        String body;
+        if (code == 200) body = _https.getString();
+        _https.end();
 
-    DynamicJsonDocument doc(2 * 1024);
-    if (deserializeJson(doc, body) != DeserializationError::Ok) return false;
-    if (doc.as<JsonArray>().size() == 0) return false;
+        if (code != 200) {
+            Serial.printf("❌ Supabase device poll failed: HTTP %d (attempt %d)
+", code, attempt + 1);
+            if (attempt == 0) delay(1000);
+            continue;
+        }
+        Serial.println("✅ Supabase device poll OK");
 
-    JsonObject o = doc[0].as<JsonObject>();
-    int relayState = o["relay_state"] | -1;
-    int fanSpeed = o["fan_speed"] | -1;
+        DynamicJsonDocument doc(2 * 1024);
+        if (deserializeJson(doc, body) != DeserializationError::Ok) return false;
+        if (doc.as<JsonArray>().size() == 0) return false;
 
-    if (relayState >= 0 && relayState != _lastRelayState) {
-        _lastRelayState = relayState;
-        if (mqttBroker.isRunning()) {
-            for (uint8_t i = 0; i < 8; i++) {
-                bool on = (relayState >> i) & 1;
-                mqttBroker.publishRelayCommand(i, 0, on ? CMD_ON : CMD_OFF);
+        JsonObject o = doc[0].as<JsonObject>();
+        int relayState = o["relay_state"] | -1;
+        int fanSpeed = o["fan_speed"] | -1;
+
+        if (relayState >= 0 && relayState != _lastRelayState) {
+            _lastRelayState = relayState;
+            if (mqttBroker.isRunning()) {
+                for (uint8_t i = 0; i < 8; i++) {
+                    bool on = (relayState >> i) & 1;
+                    mqttBroker.publishRelayCommand(i, 0, on ? CMD_ON : CMD_OFF);
+                }
+                Serial.printf("📤 Supabase relay_state applied: 0x%02X\n", relayState);
+                logReceivedCommand("supabase:devices", String("{\"relay_state\":") + relayState + "}");
             }
-            Serial.printf("📤 Supabase relay_state applied: 0x%02X\n", relayState);
-            logReceivedCommand("supabase:devices", String("{\"relay_state\":") + relayState + "}");
         }
-    }
-    if (fanSpeed >= 0 && fanSpeed != _lastFanSpeed) {
-        _lastFanSpeed = fanSpeed;
-        if (mqttBroker.isRunning()) {
-            mqttBroker.publishFanCommand(255, (uint8_t)fanSpeed);
-            Serial.printf("📤 Supabase fan_speed applied: %d%%\n", fanSpeed);
-            logReceivedCommand("supabase:devices", String("{\"fan_speed\":") + fanSpeed + "}");
+        if (fanSpeed >= 0 && fanSpeed != _lastFanSpeed) {
+            _lastFanSpeed = fanSpeed;
+            if (mqttBroker.isRunning()) {
+                mqttBroker.publishFanCommand(255, (uint8_t)fanSpeed);
+                Serial.printf("📤 Supabase fan_speed applied: %d%%\n", fanSpeed);
+                logReceivedCommand("supabase:devices", String("{\"fan_speed\":") + fanSpeed + "}");
+            }
         }
+        return true;
     }
-    return true;
+    return false;
 }
 
 #include "FS.h"
