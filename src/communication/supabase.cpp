@@ -224,8 +224,7 @@ bool SupabaseClient::pollDeviceState() {
         _https.end();
 
         if (code != 200) {
-            Serial.printf("❌ Supabase device poll failed: HTTP %d (attempt %d)
-", code, attempt + 1);
+            Serial.printf("❌ Supabase device poll failed: HTTP %d (attempt %d)\n", code, attempt + 1);
             if (attempt == 0) delay(1000);
             continue;
         }
