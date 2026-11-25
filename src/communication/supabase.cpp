@@ -174,6 +174,7 @@ bool SupabaseClient::pollRelaySchedules() {
         Serial.printf("❌ Supabase schedule poll failed: HTTP %d\n", code);
         return false;
     }
+    Serial.println("✅ Supabase schedule poll OK");
 
     DynamicJsonDocument doc(8 * 1024);
     if (deserializeJson(doc, body) != DeserializationError::Ok) return false;
@@ -220,7 +221,11 @@ bool SupabaseClient::pollDeviceState() {
     if (code == 200) body = _https.getString();
     _https.end();
 
-    if (code != 200) return false;
+    if (code != 200) {
+        Serial.printf("❌ Supabase device poll failed: HTTP %d\n", code);
+        return false;
+    }
+    Serial.println("✅ Supabase device poll OK");
 
     DynamicJsonDocument doc(2 * 1024);
     if (deserializeJson(doc, body) != DeserializationError::Ok) return false;
