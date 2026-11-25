@@ -214,14 +214,7 @@ bool setRelayDuration(uint8_t relayIndex, uint32_t durationMs) {
  */
 bool turnRelayOn(uint8_t relayIndex) {
     Serial.printf("🔧 Turning relay %u ON\n", relayIndex);
-    bool ok = mqttBroker.publishRelayCommand(relayIndex, 0, CMD_ON);
-    // Peltier (relay 3) requires pump (relay 4): start pump 100ms later
-    if (relayIndex == 3 && ok) {
-        delay(100);
-        mqttBroker.publishRelayCommand(4, 0, CMD_ON);
-        Serial.println("🔧 Pump (relay 4) started for peltier");
-    }
-    return ok;
+    return mqttBroker.publishRelayCommand(relayIndex, 0, CMD_ON);
 }
 
 /**
@@ -231,11 +224,6 @@ bool turnRelayOn(uint8_t relayIndex) {
  */
 bool turnRelayOff(uint8_t relayIndex) {
     Serial.printf("🔧 Turning relay %u OFF\n", relayIndex);
-    // Pump (relay 4) cannot turn off while peltier (relay 2) is on
-    if (relayIndex == 4) {
-        mqttBroker.publishRelayCommand(3, 0, CMD_OFF);
-        Serial.println("🔧 Peltier (relay 3) stopped for pump");
-    }
     return mqttBroker.publishRelayCommand(relayIndex, 0, CMD_OFF);
 }
 
@@ -492,7 +480,7 @@ void handleSerialCommands() {
             Serial.println("  SCHEDULE <0-7|ALL> CLEAR - Disable relay periodic cycle");
             Serial.println("  SCHEDULE ?            - Read back actuator schedule configs");
             Serial.println("  FAN <1,2,255> <0-100>   - Set fan speed (1/2/255)");
-            Serial.println("  PELTIER ON|OFF           - Control Peltier via relay 0");
+            Serial.println("  PELTIER ON|OFF           - Control Peltier via relay 1");
             Serial.println("  WIFI                  - Show Wi-Fi uplink status + portal info");
             Serial.println("  WIFI SET <ssid> <pass>- Change uplink Wi-Fi (saved to NVS, applies now)");
             Serial.println("  WIFI SCAN             - Scan for nearby networks");
@@ -529,10 +517,10 @@ void handleSerialCommands() {
             args.trim();
             args.toUpperCase();
             if (args == "ON") {
-                if (turnRelayOn(0)) Serial.println("✅ Peltier ON");
+                if (turnRelayOn(1)) Serial.println("✅ Peltier ON");
                 else Serial.println("❌ Failed to turn Peltier ON");
             } else if (args == "OFF") {
-                if (turnRelayOff(0)) Serial.println("✅ Peltier OFF");
+                if (turnRelayOff(1)) Serial.println("✅ Peltier OFF");
                 else Serial.println("❌ Failed to turn Peltier OFF");
             } else {
                 Serial.println("❌ Usage: PELTIER ON|OFF");
