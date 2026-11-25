@@ -90,7 +90,11 @@ bool SupabaseClient::pushBatch() {
         const sensor_data_t& d = q.data;
         JsonObject o = arr.createNestedObject();
         o["device_id"] = SUPABASE_DEVICE_ID;
-        o["created_at"] = isoUtcFromEpoch(d.timestamp);
+        // Always stamp with the hub's wall-clock time so DB rows are sortable
+        // and "last packet" reflects real time, regardless of the sensor's
+        // own (possibly relative) timestamp.
+        time_t t; time(&t);
+        o["created_at"] = isoUtcFromEpoch((unsigned long)t);
         o["temp"] = d.aht21_temperature;
         o["humidity"] = d.aht21_humidity;
         o["aht21_valid"] = d.aht21_valid;

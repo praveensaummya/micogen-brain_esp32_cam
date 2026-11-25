@@ -662,8 +662,9 @@ bool syncNtpTime() {
 void handleTimeSyncToEsp8266() {
     unsigned long currentMillis = millis();
     
-    // Try to sync NTP time periodically
-    if (!ntpTimeSynced || (currentMillis - lastNtpSyncAttempt > NTP_SYNC_INTERVAL)) {
+    // Try to sync NTP time periodically (retry every 10s until first success)
+    unsigned long ntpRetryInterval = ntpTimeSynced ? NTP_SYNC_INTERVAL : 10000UL;
+    if (!ntpTimeSynced || (currentMillis - lastNtpSyncAttempt > ntpRetryInterval)) {
         if (syncNtpTime()) {
             ntpTimeSynced = true;
             Serial.println("✅ NTP time synced, publishing to ESP8266...");
