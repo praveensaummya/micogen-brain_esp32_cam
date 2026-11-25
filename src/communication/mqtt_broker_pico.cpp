@@ -4,6 +4,8 @@
 #include "wifi_manager.h"
 #include "node_status.h"
 #include "growing_config.h"
+#include "supabase.h"
+extern SupabaseClient supabase;
 
 PicoMQTTBroker::PicoMQTTBroker(DataProcessor& processor) 
     : dataProcessor(processor), isInitialized(false), isBrokerRunning(false),
@@ -334,6 +336,9 @@ void PicoMQTTBroker::handleSensorData(const char* topic, const char* payload) {
     
     // Process the sensor data
     dataProcessor.processData(sensorData);
+
+    // Queue for Supabase cloud upload
+    supabase.enqueue(sensorData);
     
     // Log received data
     Serial.printf("Processed sensor data - Temp: %.1f°C, Humidity: %.1f%%, Soil raw: %d\n",
@@ -540,6 +545,7 @@ void PicoMQTTBroker::handleRelayScheduleStatus(const char* topic, const char* pa
     // Update the node status registry so the CSV dataset and STATUS command
     // always reflect the schedules currently stored on the actuator node
     NodeStatus::setSchedulesFromJson(payload);
+    logReceivedCommand("esp8266:relay_schedule_status", String(payload));
 }
 
 void PicoMQTTBroker::handleStoredTime(const char* topic, const char* payload) {

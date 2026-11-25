@@ -1,0 +1,7 @@
+#pragma once
+#define SUPABASE_URL               "https://YOUR-PROJECT.supabase.co"
+#define SUPABASE_ANON_KEY          "YOUR_PUBLISHABLE_KEY"
+#define SUPABASE_DEVICE_ID         "YOUR_DEVICE_ID"
+#define SUPABASE_PUSH_INTERVAL_MS  15000UL
+#define SUPABASE_POLL_INTERVAL_MS  5000UL
+#define SUPABASE_BATCH_MAX         16

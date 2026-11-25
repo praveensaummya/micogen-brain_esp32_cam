@@ -159,6 +159,16 @@ String csvRowFragment() {
     return row;
 }
 
+int getFanTarget(uint8_t fanIndex) {
+    if (fanIndex == 1 || fanIndex == 2) return fanTarget[fanIndex - 1];
+    return 0;
+}
+
+int getFanRpm(uint8_t fanIndex) {
+    if (fanIndex == 1 || fanIndex == 2) return fanRpm[fanIndex - 1];
+    return 0;
+}
+
 String statusString() {
     String s = "=== Farm Node Status ===\n";
     s += "Sensor node : ";

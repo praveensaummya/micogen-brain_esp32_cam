@@ -69,6 +69,11 @@ namespace NodeStatus {
     /** @brief Values appended to every CSV row (fragment starts with a comma) */
     String csvRowFragment();
 
+    /** @brief Fan target %% for fan 1 or 2 (0 if unknown) */
+    int getFanTarget(uint8_t fanIndex);
+    /** @brief Fan RPM for fan 1 or 2 (0 if unknown) */
+    int getFanRpm(uint8_t fanIndex);
+
     /** @brief Human-readable multi-line status block for the STATUS CLI command */
     String statusString();
 

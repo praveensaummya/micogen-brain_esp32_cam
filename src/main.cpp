@@ -1,10 +1,12 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_bt.h>
 #include <time.h>
 #include "sensor_data.h"
 #include "sd_card.h"
 #include "mqtt_broker_pico.h"
 #include "data_processor.h"
+#include "supabase.h"
 #include "config.h"
 #include "relay_command.h"
 #include "wifi_manager.h"
@@ -29,8 +31,11 @@ static const unsigned long TIME_PUBLISH_INTERVAL = 60000; // 1 minute
 // Data processor instance
 static DataProcessor dataProcessor;
 
+// Supabase REST client (global so other modules can enqueue)
+SupabaseClient supabase;
+
 // PicoMQTT broker instance
-static PicoMQTTBroker mqttBroker(dataProcessor);
+PicoMQTTBroker mqttBroker(dataProcessor);
 
 // FTP Server instance
 static FtpServer ftpServer;
@@ -65,6 +70,11 @@ void setup() {
     // Load dashboard-configurable growing conditions from NVS (before the
     // broker starts so the scoring uses the persisted setpoints from row one)
     GrowingConfig::begin();
+
+    // Reduce heat: lower CPU clock, disable unused Bluetooth, enable Wi-Fi power save
+    setCpuFrequencyMhz(160);
+    btStop();
+    WiFi.setSleep(true);
     
     // Load the Wi-Fi uplink credentials from NVS BEFORE FarmWiFi::init()
     // (first boot seeds the compile-time defaults from secrets.h, so the
@@ -96,6 +106,9 @@ void setup() {
     // 2. Initialize SD card (uses STA uplink only via FarmWiFi helpers)
     Serial.println("📁 Initializing SD Card...");
     initMicroSDCard();
+
+    // Supabase cloud bridge
+    supabase.begin();
     
     // Initialize PicoMQTT broker
     Serial.println("📡 Initializing PicoMQTT Broker...");
@@ -142,6 +155,15 @@ void loop() {
     
     // Update PicoMQTT broker
     mqttBroker.update();
+    supabase.maintain();
+
+    // When the actuator (swor) (re)connects, push cached schedules/state to it
+    static bool lastActuatorOnline = false;
+    bool actuatorOnline = NodeStatus::isActuatorOnline();
+    if (actuatorOnline && !lastActuatorOnline) {
+        supabase.onActuatorConnected();
+    }
+    lastActuatorOnline = actuatorOnline;
     
     // Keep the farm AP + STA uplink healthy (never downgrades Wi-Fi mode)
     FarmWiFi::maintain();
@@ -187,7 +209,7 @@ void loop() {
     #endif
     
     // Small delay to prevent excessive CPU usage
-    delay(10);
+    delay(20);
 }
 
 // --- Relay Control Functions ---

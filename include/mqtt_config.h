@@ -31,6 +31,10 @@ const float HUMIDITY_MIN = 0.0;
 const float HUMIDITY_MAX = 100.0;
 const float SOIL_MIN = 0.0;
 const float SOIL_MAX = 100.0;
+// Soil moisture raw ADC calibration for this sensor:
+// 0   = fully wet (all water), 176 = fully dry (no water)
+const float SOIL_RAW_WET = 0.0f;
+const float SOIL_RAW_DRY = 176.0f;
 // LDR: raw ADC value + farm-derived light % (the digital 0/1 field was
 // removed from the pipeline)
 const float LDR_LIGHT_MIN = 0.0;
