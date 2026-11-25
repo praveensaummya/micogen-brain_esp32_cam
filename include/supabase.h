@@ -24,6 +24,8 @@ private:
         int offMin = 0;
         int fanIdx = 0;
         int speed = 0;
+        int startTime = -1;
+        int endTime = -1;
     };
 
     std::vector<QueuedRow> _queue;

@@ -488,7 +488,8 @@ void PicoMQTTBroker::handleSystemCommand(const char* topic, const char* payload)
 
 bool PicoMQTTBroker::publishRelaySchedule(uint8_t relayIndex, bool enabled,
                                           uint32_t onMinutes, uint32_t offMinutes,
-                                          uint8_t fanIndex, uint8_t fanSpeed) {
+                                          uint8_t fanIndex, uint8_t fanSpeed,
+                                          int startTime, int endTime) {
     if (!isInitialized || !isBrokerRunning) {
         return false;
     }
@@ -503,6 +504,8 @@ bool PicoMQTTBroker::publishRelaySchedule(uint8_t relayIndex, bool enabled,
     doc["off_min"] = offMinutes;
     doc["fan"] = fanIndex;
     doc["speed"] = fanSpeed;
+    doc["start_time"] = startTime;
+    doc["end_time"] = endTime;
     doc["timestamp"] = getMqttTimestamp();
 
     String payload;

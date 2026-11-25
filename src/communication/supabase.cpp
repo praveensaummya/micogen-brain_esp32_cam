@@ -187,10 +187,13 @@ bool SupabaseClient::pollRelaySchedules() {
         int offMin = o["off_min"] | 20;
         int fanIdx = o["fan_idx"] | 0;
         int speed = o["speed"] | 0;
+        int startTime = o["start_time"].isNull() ? -1 : (int)(o["start_time"] | -1);
+        int endTime = o["end_time"].isNull() ? -1 : (int)(o["end_time"] | -1);
 
         CachedSchedule& c = _sched[idx];
         bool changed = !c.valid || c.enabled != enabled || c.onMin != onMin ||
-                       c.offMin != offMin || c.fanIdx != fanIdx || c.speed != speed;
+                       c.offMin != offMin || c.fanIdx != fanIdx || c.speed != speed ||
+                       c.startTime != startTime || c.endTime != endTime;
         if (changed) {
             c.valid = true;
             c.enabled = enabled;
@@ -198,10 +201,12 @@ bool SupabaseClient::pollRelaySchedules() {
             c.offMin = offMin;
             c.fanIdx = fanIdx;
             c.speed = speed;
+            c.startTime = startTime;
+            c.endTime = endTime;
             if (mqttBroker.isRunning()) {
-                mqttBroker.publishRelaySchedule((uint8_t)idx, enabled, (uint32_t)onMin, (uint32_t)offMin, (uint8_t)fanIdx, (uint8_t)speed);
-                Serial.printf("📤 Supabase schedule applied: relay %d %s %d/%d\n", idx, enabled ? "ON" : "OFF", onMin, offMin);
-                logReceivedCommand("supabase:relay_schedules", String("{\"relay\":") + idx + ",\"enabled\":" + (enabled?"true":"false") + ",\"on_min\":" + onMin + ",\"off_min\":" + offMin + "}");
+                mqttBroker.publishRelaySchedule((uint8_t)idx, enabled, (uint32_t)onMin, (uint32_t)offMin, (uint8_t)fanIdx, (uint8_t)speed, startTime, endTime);
+                Serial.printf("📤 Supabase schedule applied: relay %d %s %d/%d start=%d end=%d\n", idx, enabled ? "ON" : "OFF", onMin, offMin, startTime, endTime);
+                logReceivedCommand("supabase:relay_schedules", String("{\"relay\":") + idx + ",\"enabled\":" + (enabled?"true":"false") + ",\"on_min\":" + onMin + ",\"off_min\":" + offMin + ",\"start_time\":" + startTime + ",\"end_time\":" + endTime + "}");
             }
         }
     }

@@ -110,7 +110,8 @@ public:
      * @return true if publish successful, false otherwise
      */
     bool publishRelaySchedule(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint32_t offMinutes,
-                              uint8_t fanIndex = 0, uint8_t fanSpeed = 0);
+                              uint8_t fanIndex = 0, uint8_t fanSpeed = 0,
+                              int startTime = -1, int endTime = -1);
     
     /**
      * @brief Request the current relay schedule configs from the actuator node.
