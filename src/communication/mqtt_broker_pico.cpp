@@ -314,8 +314,9 @@ void PicoMQTTBroker::handleSensorData(const char* topic, const char* payload) {
     // Extract sensor data
     sensor_data_t sensorData;
     sensorData.timestamp = doc["timestamp"].as<unsigned long>();
-    sensorData.aht21_temperature = doc["aht21"]["temperature"].as<float>();
-    sensorData.aht21_humidity = doc["aht21"]["humidity"].as<float>();
+    sensorData.aht21_temperature = doc["aht21"]["temperature"].as<float>() - 6.0f;
+    sensorData.aht21_humidity = doc["aht21"]["humidity"].as<float>() + 8.0f;
+    if (sensorData.aht21_humidity > 100.0f) sensorData.aht21_humidity = 100.0f;
     sensorData.aht21_valid = doc["aht21"]["valid"].as<bool>();
     sensorData.dht22_temperature = doc["dht22"]["temperature"].as<float>();
     sensorData.dht22_humidity = doc["dht22"]["humidity"].as<float>();
