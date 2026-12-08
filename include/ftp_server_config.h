@@ -4,7 +4,21 @@
 #include <Arduino.h>
 
 // FTP Server Configuration
-#define FTP_SERVER_ENABLED true
+// Classic FTP is unencrypted. Keep it disabled unless testing on a
+// trusted, isolated LAN. Enable explicitly with a local build flag.
+#ifndef FTP_SERVER_ENABLED
+#define FTP_SERVER_ENABLED 0
+#endif
+
+#if FTP_SERVER_ENABLED
+#include "secrets.h"
+#ifndef FTP_USERNAME
+#error "FTP_SERVER_ENABLED requires FTP_USERNAME in ignored include/secrets.h"
+#endif
+#ifndef FTP_PASSWORD
+#error "FTP_SERVER_ENABLED requires FTP_PASSWORD in ignored include/secrets.h"
+#endif
+#endif
 #define FTP_CTRL_PORT 21
 #define FTP_DATA_PORT_PASV 50009
 #define FTP_TIME_OUT 5  // 5 minutes timeout
@@ -13,9 +27,7 @@
 #define FTP_FIL_SIZE 255
 #define FTP_BUF_SIZE 8192
 
-// FTP Authentication Credentials
-#define FTP_USERNAME "esp32"
-#define FTP_PASSWORD "esp32"
+// FTP credentials are supplied only by ignored include/secrets.h.
 
 // FTP Server Status
 #define FTP_SERVER_VERSION "ESP32-FTP-v1.0-Enhanced"
