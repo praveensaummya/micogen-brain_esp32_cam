@@ -123,14 +123,14 @@ void setup() {
     // (and therefore the CSV dataset) is populated right after a hub reboot
     mqttBroker.requestRelaySchedules();
     
-    // 3. Initialize FTP Server (Wi-Fi already up via FarmWiFi)
-    Serial.println("🗄️ Starting FTP Server...");
-    Serial.println("🔑 FTP Credentials: " + String(FTP_USERNAME) + "/********");
-    Serial.println("🌐 FTP Server available on AP IP: " + WiFi.softAPIP().toString() +
-                   " / STA IP: " + WiFi.localIP().toString());
-    Serial.println("📋 FTP Port: " + String(FTP_CTRL_PORT));
-    
+    // Classic FTP is disabled by default because it is unencrypted.
+    // When explicitly enabled, credentials must come from ignored include/secrets.h.
+    #if FTP_SERVER_ENABLED
+    Serial.println("Starting FTP server (trusted LAN only; traffic is unencrypted).");
     ftpServer.begin(FTP_USERNAME, FTP_PASSWORD);
+    #else
+    Serial.println("FTP server disabled by default.");
+    #endif
     
     // Initialize NTP time
     Serial.println("🕐 Initializing NTP time sync...");
